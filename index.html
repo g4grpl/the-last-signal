@@ -216,7 +216,7 @@ const bossNames=["Crusher","Plague King","Phantom","Frost Titan","Reaper","Overl
 const mobColors=["#79905a","#a4b75c","#647342","#9bb954","#d87b48","#aaa5c4","#758589","#8fca39","#72cbe8","#d9bb52","#72509d","#bc6faf","#aa9a80","#aa495b","#6594aa"];
 
 let mode="home",paused=true,p=null,enemies=[],bullets=[],particles=[],xpDrops=[],loot=[],wave=1,waveTime=45,spawnClock=0,kills=0,level=1,xp=0,xpNeed=30,bosses=0,noticeT=0,shake=0,slots=[],dashCD=0,fusedCount=0,last=0,runTime=0;
-let stick=null,map=0,tutorial=false,scene=0,arena=null;
+let stick=null,map=0,tutorial=false,scene=0,arena=null,pendingLevels=0;
 
 function menu(html){paused=true;$("menu").style.display="flex";$("panel").innerHTML=html;sfx("tap")}
 function hideMenu(){paused=false;$("menu").style.display="none";last=performance.now()}
@@ -224,7 +224,7 @@ function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
   mode="home";paused=true;arena=null;$("hud").hidden=true;
   let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — FULL EDITION</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
+  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — BUGFIX BUILD 2</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
   menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
@@ -246,23 +246,76 @@ function newWeapon(i){return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0,proj:1}}
 function startGame(tut=false){
   audioReady();sfx("start");tutorial=!!tut;
   p={x:0,y:0,hp:100,max:100,immune:0,speed:105,angle:0};
-  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;
+  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;pendingLevels=0;
   slots=[newWeapon(0),tutorial?newWeapon(1):null,null,null,null];
   mode="play";$("hud").hidden=false;if(tutorial){hideMenu();notice("MOVE WITH THE LEFT JOYSTICK");for(let i=0;i<4;i++)spawnEnemy(0,120+i*45,40+i*25)}else introWave();
 }
 function saveGame(){if(!p||mode!=="play"||tutorial)return;try{localStorage.tlsRun17=JSON.stringify({map,p,enemies,xpDrops,loot,wave,waveTime,kills,level,xp,xpNeed,bosses,slots,dashCD,fusedCount,runTime,arena})}catch{}}
-function resumeGame(){try{let q=JSON.parse(localStorage.tlsRun17);map=q.map||0;p=q.p;enemies=q.enemies||[];bullets=[];particles=[];xpDrops=q.xpDrops||[];loot=q.loot||[];wave=q.wave||1;waveTime=q.waveTime||45;kills=q.kills||0;level=q.level||1;xp=q.xp||0;xpNeed=q.xpNeed||30;bosses=q.bosses||0;slots=q.slots||[newWeapon(0),null,null,null,null];
-    slots.forEach(w=>{if(w&&(!w.proj||w.proj<1))w.proj=1});dashCD=q.dashCD||0;fusedCount=q.fusedCount||0;runTime=q.runTime||0;arena=q.arena||null;if(arena&&arena.map!==undefined)map=arena.map;tutorial=false;mode="play";$("hud").hidden=false;hideMenu()}catch{home()}}
-function slotLimit(){return wave>=10?5:wave>=7?4:wave>=4?3:wave>=2?2:1}
-function introWave(){
-  sfx("wave");notice(`WAVE ${wave}`);
-  if(wave%3===0){
-    menu(`<h1>WAVE ${wave}</h1><canvas id="portrait" width="160" height="115"></canvas><h2>${bossNames[(wave/3-1)%6]}</h2><p>Boss detected. Arena threat level: EXTREME.</p>${button("ENTER","hideMenu();spawnBoss()")}`);
-    drawPortrait(true,(wave/3-1)%6);return;
+
+function resumeGame(){
+  try{
+    let q=JSON.parse(localStorage.tlsRun17);
+    if(!q || !q.p || !Array.isArray(q.slots))throw new Error("Invalid save");
+
+    map=q.map===1?1:0;
+    p=q.p;
+    p.x=Number.isFinite(p.x)?p.x:0;
+    p.y=Number.isFinite(p.y)?p.y:0;
+    p.max=Number.isFinite(p.max)&&p.max>0?p.max:100;
+    p.hp=Number.isFinite(p.hp)?clamp(p.hp,1,p.max):p.max;
+    p.speed=Number.isFinite(p.speed)&&p.speed>20?p.speed:105;
+    p.immune=Number.isFinite(p.immune)?Math.max(0,p.immune):0;
+
+    enemies=Array.isArray(q.enemies)?q.enemies.filter(e=>e&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Number.isFinite(e.hp)&&e.hp>0):[];
+    enemies.forEach(e=>{
+      e.max=Number.isFinite(e.max)&&e.max>0?e.max:e.hp;
+      e.speed=Number.isFinite(e.speed)&&e.speed>0?e.speed:40;
+      e.cd=Number.isFinite(e.cd)?e.cd:1;
+      e.slow=Number.isFinite(e.slow)?Math.max(0,e.slow):0;
+      e.poison=Number.isFinite(e.poison)?Math.max(0,e.poison):0;
+      e.lastx=Number.isFinite(e.lastx)?e.lastx:e.x;
+      e.lasty=Number.isFinite(e.lasty)?e.lasty:e.y;
+      e.stuck=0;e.deadProcessed=false;
+    });
+
+    bullets=[];particles=[];
+    xpDrops=Array.isArray(q.xpDrops)?q.xpDrops.filter(x=>x&&Number.isFinite(x.x)&&Number.isFinite(x.y)&&Number.isFinite(x.v)&&x.v>0):[];
+    loot=Array.isArray(q.loot)?q.loot.filter(l=>l&&Number.isFinite(l.x)&&Number.isFinite(l.y)):[];
+
+    wave=clamp(Number(q.wave)||1,1,18);
+    waveTime=Number.isFinite(q.waveTime)?clamp(q.waveTime,0,45):45;
+    kills=Math.max(0,Number(q.kills)||0);
+    level=Math.max(1,Number(q.level)||1);
+    xp=Math.max(0,Number(q.xp)||0);
+    xpNeed=Math.max(10,Number(q.xpNeed)||30);
+    bosses=clamp(Number(q.bosses)||0,0,6);
+
+    slots=[null,null,null,null,null];
+    for(let i=0;i<Math.min(5,q.slots.length);i++){
+      let w=q.slots[i];
+      if(!w || !Number.isInteger(w.i) || w.i<0 || w.i>=weapons.length)continue;
+      let g=weapons[w.i],nw=newWeapon(w.i);
+      nw.ammo=Number.isFinite(w.ammo)?clamp(w.ammo,0,g.m):g.m;
+      nw.cd=Number.isFinite(w.cd)?Math.max(0,w.cd):0;
+      nw.reload=Number.isFinite(w.reload)?Math.max(0,w.reload):0;
+      nw.angle=Number.isFinite(w.angle)?w.angle:0;
+      nw.proj=clamp(Number(w.proj)||1,1,8);
+      slots[i]=nw;
+    }
+    if(!slots.some(Boolean))slots[0]=newWeapon(0);
+
+    dashCD=Number.isFinite(q.dashCD)?Math.max(0,q.dashCD):0;
+    fusedCount=clamp(Number(q.fusedCount)||0,0,3);
+    runTime=Number.isFinite(q.runTime)?Math.max(0,q.runTime):0;
+    arena=q.arena&&Number.isFinite(q.arena.x)&&Number.isFinite(q.arena.y)&&Number.isFinite(q.arena.r)?q.arena:null;
+    if(arena&&arena.map!==undefined)map=arena.map===1?1:0;
+
+    tutorial=false;mode="play";$("hud").hidden=false;hideMenu();
+  }catch(err){
+    try{delete localStorage.tlsRun17}catch{}
+    notice("SAVE WAS DAMAGED — STARTING FRESH");
+    home();
   }
-  let t=(wave-1)%mobNames.length;
-  menu(`<h1>WAVE ${wave}</h1><canvas id="portrait" width="160" height="115"></canvas><h2 style="color:${mobColors[t]}">${mobNames[t]}</h2><p>${["Basic infected.","Fast and aggressive.","Heavy target.","Ranged attacker.","Explodes when close.","Moves unpredictably.","Armored infected.","Toxic projectile user.","Freezing attacker.","Can disrupt weapons.","Dark ranged attacker.","Weakens damage.","Low, fast crawler.","Aggressive life-stealer.","Elite defender."][t]}</p>${button("CONTINUE","hideMenu()")}`);
-  drawPortrait(false,t);
 }
 function drawPortrait(boss,t){
   const pc=$("portrait")?.getContext("2d");if(!pc)return;
@@ -363,21 +416,23 @@ function clearLine(a,b){
   return true;
 }
 
+
 function steer(e,target){
   let direct=Math.atan2(target.y-e.y,target.x-e.x),speed=e.speed;
 
-  if(clearLine(e,target)){
-    e.navAngle=direct;e.navHold=0;
-    return {x:Math.cos(direct)*speed,y:Math.sin(direct)*speed};
-  }
-
-  e.navHold=Math.max(0,(e.navHold||0)-.016);
-
-  if(e.navHold>0 && Number.isFinite(e.navAngle)){
-    let tx=e.x+Math.cos(e.navAngle)*46,ty=e.y+Math.sin(e.navAngle)*46;
+  // Reuse the current route briefly. This avoids expensive LOS scans every frame.
+  if(Number.isFinite(e.navAngle) && Number.isFinite(e.navUntil) && runTime<e.navUntil){
+    let tx=e.x+Math.cos(e.navAngle)*42,ty=e.y+Math.sin(e.navAngle)*42;
     if(!blockedAt(tx,ty,e.boss?18:9)){
       return {x:Math.cos(e.navAngle)*speed,y:Math.sin(e.navAngle)*speed};
     }
+  }
+
+  // Only do the expensive line-of-sight check when the route cache expires.
+  if(clearLine(e,target)){
+    e.navAngle=direct;
+    e.navUntil=runTime+(e.boss?.08:.14);
+    return {x:Math.cos(direct)*speed,y:Math.sin(direct)*speed};
   }
 
   let candidates=[.22,-.22,.42,-.42,.66,-.66,.92,-.92,1.18,-1.18,1.48,-1.48,Math.PI];
@@ -385,7 +440,7 @@ function steer(e,target){
 
   for(let off of candidates){
     let ang=direct+off,clear=0;
-    for(let step=18;step<=108;step+=18){
+    for(let step=18;step<=90;step+=18){
       let tx=e.x+Math.cos(ang)*step,ty=e.y+Math.sin(ang)*step;
       if(blockedAt(tx,ty,e.boss?18:9))break;
       clear=step;
@@ -394,33 +449,48 @@ function steer(e,target){
 
     let tx=e.x+Math.cos(ang)*clear,ty=e.y+Math.sin(ang)*clear;
     let progress=Math.hypot(target.x-tx,target.y-ty);
-    let turnPenalty=Math.abs(off)*18;
-    let clearanceBonus=clear*.38;
-    let score=progress+turnPenalty-clearanceBonus;
-
+    let score=progress+Math.abs(off)*18-clear*.38;
     if(score<bestScore){bestScore=score;best={ang,clear}}
   }
 
   if(best){
     e.navAngle=best.ang;
-    e.navHold=.32+Math.min(.42,best.clear/220);
+    e.navUntil=runTime+.24+Math.min(.3,best.clear/300);
     return {x:Math.cos(best.ang)*speed,y:Math.sin(best.ang)*speed};
   }
 
   let side=(hash(Math.floor(e.x/24),Math.floor(e.y/24),e.t||0)>.5?1:-1);
   let ang=direct+side*Math.PI/2;
-  e.navAngle=ang;e.navHold=.3;
+  e.navAngle=ang;e.navUntil=runTime+.2;
   return {x:Math.cos(ang)*speed,y:Math.sin(ang)*speed};
 }
 
 
+
+let enemyGrid=null;
+function buildEnemyGrid(){
+  const cell=48,g=new Map();
+  for(const e of enemies){
+    if(!e || e.hp<=0)continue;
+    const gx=Math.floor(e.x/cell),gy=Math.floor(e.y/cell),key=gx+","+gy;
+    if(!g.has(key))g.set(key,[]);
+    g.get(key).push(e);
+  }
+  enemyGrid={cell,g};
+}
 function separateEnemies(e){
-  for(const o of enemies){
-    if(o===e||o.hp<=0)continue;
-    let dx=e.x-o.x,dy=e.y-o.y,d=Math.hypot(dx,dy),min=(e.boss?22:10)+(o.boss?22:10);
-    if(d>0&&d<min){
-      let push=(min-d)*.28;
-      e.x+=dx/d*push;e.y+=dy/d*push;
+  if(!enemyGrid)return;
+  const cell=enemyGrid.cell,gx=Math.floor(e.x/cell),gy=Math.floor(e.y/cell);
+  for(let ix=gx-1;ix<=gx+1;ix++)for(let iy=gy-1;iy<=gy+1;iy++){
+    const arr=enemyGrid.g.get(ix+","+iy);
+    if(!arr)continue;
+    for(const o of arr){
+      if(o===e||o.hp<=0)continue;
+      let dx=e.x-o.x,dy=e.y-o.y,d2v=dx*dx+dy*dy,min=(e.boss?22:10)+(o.boss?22:10);
+      if(d2v>0&&d2v<min*min){
+        let d=Math.sqrt(d2v),push=(min-d)*.24;
+        e.x+=dx/d*push;e.y+=dy/d*push;
+      }
     }
   }
 }
@@ -438,7 +508,7 @@ function spawnBoss(){
   let radius=Math.max(250,Math.min(390,Math.min(innerWidth,innerHeight)*0.78));
   arena={x:p.x,y:p.y,r:radius,pulse:0,phase:1,map};
   let r=radius*.62,hp=700+bi*320+wave*60;
-  enemies=enemies.filter(e=>e.boss);
+  enemies=enemies.filter(e=>e.boss&&e.hp>0);
   enemies.push({x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r,t:bi,hp,max:hp,speed:36+bi*3,cd:1.2,boss:true,bi,slow:0,poison:0,phase:1,lastx:0,lasty:0,stuck:0});
   notice(bossNames[bi]+" — ARENA LOCKED");
   sfx("boss");shake=12;
@@ -453,22 +523,47 @@ function damagePlayer(n){
   if(p.immune>0)return;p.hp-=n;p.immune=.26;shake=Math.max(shake,5);sfx("hurt");
   if(p.hp<=0)gameOver(false);
 }
+
+function finishEnemy(e){
+  if(!e || e.deadProcessed)return;
+  e.deadProcessed=true;
+  e.hp=0;
+  kills++;
+  sfx(e.boss?"explode":"death");
+  particlesBurst(e.x,e.y,e.boss?"#ff9b55":"#8f4c43",e.boss?35:10);
+  xpDrops.push({x:e.x,y:e.y,v:e.boss?80:5});
+
+  if(e.boss){
+    bosses++;
+    arena=null;
+    loot.push({x:e.x,y:e.y,type:"crate"});
+    rewardScreen();
+  }else if(Math.random()<.03){
+    loot.push({x:e.x,y:e.y,type:"med"});
+  }
+}
+
 function hitEnemy(e,d,kind){
-  if(e.hp<=0)return;
+  if(!e || e.hp<=0 || e.deadProcessed)return;
   if(kind==="ice")e.slow=1.5;
   if(kind==="poison"||kind==="fire")e.poison=Math.max(e.poison,3);
-  let crit=Math.random()<.08; if(crit)d*=1.7;
-  e.hp-=d; particlesBurst(e.x,e.y,crit?"#ffe56a":"#a55c4e",crit?9:4);sfx(crit?"crit":"hit");
-  if(e.boss){
+  let crit=Math.random()<.08;
+  if(crit)d*=1.7;
+  e.hp-=d;
+  particlesBurst(e.x,e.y,crit?"#ffe56a":"#a55c4e",crit?9:4);
+  sfx(crit?"crit":"hit");
+
+  if(e.boss && e.hp>0){
     let frac=e.hp/e.max,newPhase=frac<.3?3:frac<.7?2:1;
-    if(newPhase>e.phase){e.phase=newPhase;e.speed*=1.15;if(arena){arena.phase=newPhase;arena.pulse=1.3}sfx("phase");notice(`PHASE ${newPhase}`);shake=9}
+    if(newPhase>e.phase){
+      e.phase=newPhase;
+      e.speed*=1.15;
+      if(arena){arena.phase=newPhase;arena.pulse=1.3}
+      sfx("phase");notice(`PHASE ${newPhase}`);shake=9;
+    }
   }
-  if(e.hp<=0){
-    kills++;sfx(e.boss?"explode":"death");particlesBurst(e.x,e.y,e.boss?"#ff9b55":"#8f4c43",e.boss?35:10);
-    xpDrops.push({x:e.x,y:e.y,v:e.boss?80:5});
-    if(e.boss){bosses++;arena=null;loot.push({x:e.x,y:e.y,type:"crate"});rewardScreen()}
-    else if(Math.random()<.03)loot.push({x:e.x,y:e.y,type:"med"});
-  }
+
+  if(e.hp<=0)finishEnemy(e);
 }
 function particlesBurst(x,y,color,n){
   n=Math.floor(n*SETTINGS.particles);
@@ -504,7 +599,7 @@ function molotovBurst(b){
   particlesBurst(b.x,b.y,"#ff7b32",18);
   for(const e of enemies){
     if(e.hp>0 && Math.hypot(e.x-b.x,e.y-b.y)<72){
-      hitEnemy(e,b.d*(e===undefined?1:.7),"fire");
+      hitEnemy(e,b.d*.7,"fire");
     }
   }
   // short-lived fire patch
@@ -629,6 +724,28 @@ function updateBladeWeapon(dt){
 }
 
 
+function showLevelUp(){
+  let equipped=slots.map((w,i)=>w?{w,i}:null).filter(Boolean);
+  let projectileCandidates=equipped.filter(o=>{
+    const g=weapons[o.w.i];
+    const current=o.w.proj||1;
+    // Shotgun already fires 7 pellets, so only one +projectile upgrade is useful (7 -> 8).
+    return g.k==="shot" ? current<2 : current<8;
+  });
+  let opts=[];
+  if(projectileCandidates.length){
+    let pickOne=projectileCandidates[Math.floor(Math.random()*projectileCandidates.length)];
+    let g=weapons[pickOne.w.i],current=pickOne.w.proj||1;
+    let before=g.k==="shot"?Math.min(8,6+current):current;
+    let after=g.k==="shot"?8:Math.min(8,current+1);
+    opts.push({type:"proj",slot:pickOne.i,title:"+1 PROJECTILE",desc:`Applied to ${g.n} only • ${before} → ${after} projectiles`});
+  }
+  opts.push({type:"heal",title:"FIELD MEDIC",desc:"+20 HP and +4 max HP"});
+  opts.push({type:"speed",title:"LIGHTER BOOTS",desc:"+6% movement speed"});
+  window.levelChoices=opts.slice(0,3);
+  menu(`<h1>LEVEL ${level}</h1><p>Choose an upgrade.</p><div class="grid">${levelChoices.map((o,i)=>`<div class="option"><b>${o.title}</b><br><small>${o.desc}</small><br>${button("CHOOSE",`takeLevelUpgrade(${i})`)}</div>`).join("")}</div>`);
+}
+
 function takeLevelUpgrade(i){
   let o=levelChoices[i];if(!o)return;
   if(o.type==="proj"){
@@ -640,6 +757,10 @@ function takeLevelUpgrade(i){
     p.speed*=1.06;
   }
   sfx("loot");hideMenu();
+  if(pendingLevels>0){
+    pendingLevels--;
+    setTimeout(()=>{if(mode==="play"){sfx("level");showLevelUp()}},0);
+  }
 }
 let autoSaveClock=0;
 function update(dt){
@@ -656,33 +777,62 @@ function update(dt){
   autoFire(dt);updateBladeWeapon(dt);
   for(const b of bullets){
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+    if(b.life<=0)continue;
+
+    // Enemy projectiles never use player-projectile hit tracking.
+    if(b.enemy){
+      if(blockedAt(b.x,b.y,2)){b.life=0;continue}
+      if(Math.hypot(b.x-p.x,b.y-p.y)<10){damagePlayer(8);b.life=0}
+      continue;
+    }
+
+    // Backward-safe guard for any player projectile created without a hit Set.
+    if(!b.hit)b.hit=new Set();
+
     if(blockedAt(b.x,b.y,2)){
       if(b.k==="molotov")molotovBurst(b);
       else{particlesBurst(b.x,b.y,"#b7a98c",3);sfx("hit")}
       b.life=0;continue;
     }
+
     for(const e of enemies){
+      if(b.life<=0)break;
       if(e.hp<=0||b.hit.has(e))continue;
       if(Math.hypot(b.x-e.x,b.y-e.y)<(e.boss?24:12)){
-        b.hit.add(e);hitEnemy(e,b.d,b.k);
-        if(b.k==="blast"){for(const o of enemies)if(o!==e&&o.hp>0&&d2(o,e)<60)hitEnemy(o,b.d*.55,b.k);sfx("explode");shake=7}
-        if(b.k==="molotov"){molotovBurst(b);b.life=0}
-        if(b.k==="shot"||b.k==="bullet"||b.k==="ice"||b.k==="poison"||b.k==="fire")b.life=0;
+        b.hit.add(e);
+        hitEnemy(e,b.d,b.k);
+
+        if(b.k==="blast"){
+          for(const o of enemies)if(o!==e&&o.hp>0&&d2(o,e)<60)hitEnemy(o,b.d*.55,b.k);
+          sfx("explode");shake=7;b.life=0;break;
+        }
+        if(b.k==="molotov"){
+          molotovBurst(b);b.life=0;break;
+        }
+        if(b.k==="shot"||b.k==="bullet"||b.k==="ice"||b.k==="poison"||b.k==="fire"){
+          b.life=0;break;
+        }
+        // pierce/shock can continue through additional targets.
       }
     }
   }
   bullets=bullets.filter(b=>b.life>0);
 
+  buildEnemyGrid();
   for(const e of enemies){
     if(e.hp<=0)continue;
     e.cd-=dt;e.slow=Math.max(0,e.slow-dt);
-    if(e.poison>0){e.poison-=dt;e.hp-=4*dt}
+    if(e.poison>0){
+      e.poison-=dt;
+      e.hp-=4*dt;
+      if(e.hp<=0){finishEnemy(e);continue}
+    }
     let v=steer(e,p),mul=e.slow>0?.6:1;
     e.x+=v.x*mul*dt;e.y+=v.y*mul*dt;resolveCollision(e,e.boss?20:9);separateEnemies(e);resolveCollision(e,e.boss?20:9);if(e.boss)confineToArena(e,24);
     let moved=Math.hypot(e.x-e.lastx,e.y-e.lasty);e.stuck=moved<1?e.stuck+dt:0;
     if(e.stuck>.38){
       let base=Math.atan2(p.y-e.y,p.x-e.x),side=hash(Math.floor(e.x/30),Math.floor(e.y/30),e.t||0)>.5?1:-1;
-      e.navAngle=base+side*(Math.PI/2+rnd(-.25,.25));e.navHold=.55;
+      e.navAngle=base+side*(Math.PI/2+rnd(-.25,.25));e.navUntil=runTime+.55;
       e.x+=Math.cos(e.navAngle)*16;e.y+=Math.sin(e.navAngle)*16;
       resolveCollision(e,e.boss?20:9);e.stuck=0;
     }
@@ -690,12 +840,9 @@ function update(dt){
     let dist=d2(e,p);
     if(dist<(e.boss?36:19)&&e.cd<=0){e.cd=e.boss?.55:1.0;damagePlayer(e.boss?16:7);e.attackT=.18;sfx("zombie")}
     if([3,7,8,9,10,11].includes(e.t)&&dist<190&&e.cd<=0){
-      e.cd=1.6;let a=Math.atan2(p.y-e.y,p.x-e.x);bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*150,vy:Math.sin(a)*150,life:1.5,d:0,k:"enemy",enemy:true});
+      e.cd=1.6;let a=Math.atan2(p.y-e.y,p.x-e.x);bullets.push({x:e.x,y:e.y,vx:Math.cos(a)*150,vy:Math.sin(a)*150,life:1.5,d:8,k:"enemy",enemy:true,hit:null});
       sfx("zombie");
     }
-  }
-  for(const b of bullets.filter(b=>b.enemy)){
-    if(Math.hypot(b.x-p.x,b.y-p.y)<10){damagePlayer(8);b.life=0}
   }
   enemies=enemies.filter(e=>e.hp>0);
 
@@ -709,8 +856,11 @@ function update(dt){
     if(d<16){xp+=x.v;x.v=0;sfx("xp")}
   }
   xpDrops=xpDrops.filter(x=>x.v>0);
-  if(xp>=xpNeed){
-    xp-=xpNeed;level++;xpNeed=Math.floor(xpNeed*1.22);sfx("level");showLevelUp();
+  while(xp>=xpNeed){
+    xp-=xpNeed;level++;xpNeed=Math.floor(xpNeed*1.22);pendingLevels++;
+  }
+  if(pendingLevels>0 && !paused){
+    pendingLevels--;sfx("level");showLevelUp();
   }
   for(const l of loot){
     if(d2(l,p)<20){if(l.type==="med")p.hp=Math.min(p.max,p.hp+35);l.dead=1;sfx("loot")}
