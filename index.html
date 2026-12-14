@@ -224,7 +224,7 @@ function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
   mode="home";paused=true;arena=null;$("hud").hidden=true;
   let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — PLAYABLE FIX 1</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
+  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — PLAYABLE FIX 3</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
   menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
@@ -262,6 +262,21 @@ function showScene(){
     ${button("SKIP","skipStory()")}
     ${button("LOBBY","home()")}
   `);
+}
+
+function pauseGame(){
+  if(mode!=="play")return;
+  saveGame();
+  menu(`<h1>PAUSED</h1>${button("RESUME","hideMenu()")}${button("SETTINGS","settingsMenuInRun()")}${button("LOBBY","home()")}`);
+}
+function settingsMenuInRun(){
+  menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label>${button("BACK","pauseGame()")}`);
+}
+function newWeapon(i){
+  return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0,proj:1};
+}
+function slotLimit(){
+  return wave>=10?5:wave>=7?4:wave>=4?3:wave>=2?2:1;
 }
 function startGame(tut=false){
   audioReady();sfx("start");tutorial=!!tut;
@@ -1188,6 +1203,27 @@ function drawForest(camX,camY,z){
 }
 
 
+
+function drawActor(e,player=false){
+  let boss=!player&&e.boss,scale=boss?2.2:1,bob=Math.sin(runTime*8+(e.x||0)*.03)*1.3;
+  ctx.save();ctx.translate(e.x,e.y-bob);ctx.scale(scale,scale);
+  ctx.fillStyle="#0a0f0c88";ctx.beginPath();ctx.ellipse(0,10,10,4,0,0,TAU);ctx.fill();
+  let body=player?"#426d8d":boss?"#8a493f":mobColors[(e.t||0)%mobColors.length];
+  ctx.fillStyle=body;ctx.fillRect(-7,-4,14,16);
+  ctx.fillStyle=player?"#d4b58e":"#9fac72";ctx.fillRect(-5,-15,10,10);
+  ctx.fillStyle=player?"#263a47":"#ff5b49";ctx.fillRect(-3,-12,2,2);ctx.fillRect(2,-12,2,2);
+  ctx.fillStyle="#202a2f";ctx.fillRect(-6,12,5,9);ctx.fillRect(1,12,5,9);
+  ctx.fillStyle=body;ctx.fillRect(-11,-2,4,12);ctx.fillRect(7,-2,4,12);
+  if(!player){ctx.fillStyle="#71814f";ctx.fillRect(-7,-6,3,3);ctx.fillRect(4,2,3,3)}
+  if(boss){ctx.fillStyle="#d3a967";ctx.fillRect(-8,-19,5,5);ctx.fillRect(3,-19,5,5)}
+  ctx.restore();
+
+  if(!player){
+    const maxHp=(e.max&&e.max>0)?e.max:Math.max(1,e.hp||1);
+    ctx.fillStyle="#301f1f";ctx.fillRect(e.x-11,e.y-(boss?32:25),22,3);
+    ctx.fillStyle="#e15b50";ctx.fillRect(e.x-11,e.y-(boss?32:25),22*clamp((e.hp||0)/maxHp,0,1),3);
+  }
+}
 function drawWeaponSprite(w){
   const g=weapons[w.i],i=w.i;
   ctx.save();
