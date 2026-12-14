@@ -195,7 +195,9 @@ const weapons=[
  {n:"Minigun",d:6,r:16,m:110,rel:4.5,range:290,k:"bullet",s:"smg"},
  {n:"Laser",d:9,r:12,m:55,rel:2.4,range:340,k:"pierce",s:"laser"},
  {n:"Railgun",d:130,r:.32,m:2,rel:3.8,range:650,k:"pierce",s:"sniper"},
- {n:"Plasma",d:24,r:4,m:20,rel:2.2,range:330,k:"blast",s:"laser"}
+ {n:"Plasma",d:24,r:4,m:20,rel:2.2,range:330,k:"blast",s:"laser"},
+ {n:"Molotov",d:26,r:.9,m:8,rel:2.4,range:300,k:"molotov",s:"rocket"},
+ {n:"Blades",d:11,r:0,m:1,rel:0,range:42,k:"blade",s:"hit"}
 ];
 const recipes=[
  [4,9,"Automatic Grenade Launcher", {d:42,r:3.2,m:16,rel:2.5,range:440,k:"blast",s:"rocket"}],
@@ -214,7 +216,7 @@ const bossNames=["Crusher","Plague King","Phantom","Frost Titan","Reaper","Overl
 const mobColors=["#79905a","#a4b75c","#647342","#9bb954","#d87b48","#aaa5c4","#758589","#8fca39","#72cbe8","#d9bb52","#72509d","#bc6faf","#aa9a80","#aa495b","#6594aa"];
 
 let mode="home",paused=true,p=null,enemies=[],bullets=[],particles=[],xpDrops=[],loot=[],wave=1,waveTime=45,spawnClock=0,kills=0,level=1,xp=0,xpNeed=30,bosses=0,noticeT=0,shake=0,slots=[],dashCD=0,fusedCount=0,last=0,runTime=0;
-let stick=null,map=0,tutorial=false,orb1=null,orb2=null,orbCD1=0,orbCD2=0,scene=0,arena=null;
+let stick=null,map=0,tutorial=false,scene=0,arena=null;
 
 function menu(html){paused=true;$("menu").style.display="flex";$("panel").innerHTML=html;sfx("tap")}
 function hideMenu(){paused=false;$("menu").style.display="none";last=performance.now()}
@@ -240,16 +242,17 @@ function showScene(){
 function advanceScene(){scene++;if(scene>=4)startGame(false);else showScene()}
 function pauseGame(){if(mode!=="play")return;saveGame();menu(`<h1>PAUSED</h1>${button("RESUME","hideMenu()")}${button("SETTINGS","settingsMenuInRun()")}${button("LOBBY","home()")}`)}
 function settingsMenuInRun(){menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label>${button("BACK","pauseGame()")}`)}
-function newWeapon(i){return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0}}
+function newWeapon(i){return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0,proj:1}}
 function startGame(tut=false){
   audioReady();sfx("start");tutorial=!!tut;
   p={x:0,y:0,hp:100,max:100,immune:0,speed:105,angle:0};
   enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;
-  slots=[newWeapon(0),tutorial?newWeapon(1):null,null,null,null];orb1=null;orb2=null;orbCD1=orbCD2=0;
+  slots=[newWeapon(0),tutorial?newWeapon(1):null,null,null,null];
   mode="play";$("hud").hidden=false;if(tutorial){hideMenu();notice("MOVE WITH THE LEFT JOYSTICK");for(let i=0;i<4;i++)spawnEnemy(0,120+i*45,40+i*25)}else introWave();
 }
-function saveGame(){if(!p||mode!=="play"||tutorial)return;try{localStorage.tlsRun17=JSON.stringify({map,p,enemies,xpDrops,loot,wave,waveTime,kills,level,xp,xpNeed,bosses,slots,dashCD,fusedCount,orb1,orb2,runTime,arena})}catch{}}
-function resumeGame(){try{let q=JSON.parse(localStorage.tlsRun17);map=q.map||0;p=q.p;enemies=q.enemies||[];bullets=[];particles=[];xpDrops=q.xpDrops||[];loot=q.loot||[];wave=q.wave||1;waveTime=q.waveTime||45;kills=q.kills||0;level=q.level||1;xp=q.xp||0;xpNeed=q.xpNeed||30;bosses=q.bosses||0;slots=q.slots||[newWeapon(0),null,null,null,null];dashCD=q.dashCD||0;fusedCount=q.fusedCount||0;orb1=q.orb1||null;orb2=q.orb2||null;runTime=q.runTime||0;arena=q.arena||null;if(arena&&arena.map!==undefined)map=arena.map;tutorial=false;mode="play";$("hud").hidden=false;hideMenu()}catch{home()}}
+function saveGame(){if(!p||mode!=="play"||tutorial)return;try{localStorage.tlsRun17=JSON.stringify({map,p,enemies,xpDrops,loot,wave,waveTime,kills,level,xp,xpNeed,bosses,slots,dashCD,fusedCount,runTime,arena})}catch{}}
+function resumeGame(){try{let q=JSON.parse(localStorage.tlsRun17);map=q.map||0;p=q.p;enemies=q.enemies||[];bullets=[];particles=[];xpDrops=q.xpDrops||[];loot=q.loot||[];wave=q.wave||1;waveTime=q.waveTime||45;kills=q.kills||0;level=q.level||1;xp=q.xp||0;xpNeed=q.xpNeed||30;bosses=q.bosses||0;slots=q.slots||[newWeapon(0),null,null,null,null];
+    slots.forEach(w=>{if(w&&(!w.proj||w.proj<1))w.proj=1});dashCD=q.dashCD||0;fusedCount=q.fusedCount||0;runTime=q.runTime||0;arena=q.arena||null;if(arena&&arena.map!==undefined)map=arena.map;tutorial=false;mode="play";$("hud").hidden=false;hideMenu()}catch{home()}}
 function slotLimit(){return wave>=10?5:wave>=7?4:wave>=4?3:wave>=2?2:1}
 function introWave(){
   sfx("wave");notice(`WAVE ${wave}`);
@@ -476,25 +479,50 @@ function fireWeapon(w,slotIndex,target){
   const g=weapons[w.i];if(w.reload>0||w.cd>0)return;
   if(w.ammo<=0){w.reload=g.rel;sfx("reload");return}
   w.ammo--;w.cd=1/g.r;w.angle=Math.atan2(target.y-p.y,target.x-p.x);sfx(g.s,rnd(.94,1.06));
-  let count=g.k==="shot"?7:1;
+
+  let extra=Math.max(0,(w.proj||1)-1);
+  let count=g.k==="shot"?7+extra:(g.k==="molotov"?1+extra:1+extra);
+  count=Math.min(8,count);
+
   for(let j=0;j<count;j++){
-    let a=w.angle+(j-(count-1)/2)*(g.k==="shot"?.12:0);
-    bullets.push({x:p.x,y:p.y,vx:Math.cos(a)*420,vy:Math.sin(a)*420,life:g.range/420,d:g.d,k:g.k,hit:new Set(),slot:slotIndex});
+    let spread=g.k==="shot"?.12:g.k==="molotov"?.16:.06;
+    let a=w.angle+(j-(count-1)/2)*spread;
+    let speed=g.k==="molotov"?250:420;
+    bullets.push({
+      x:p.x,y:p.y,
+      vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+      life:g.range/speed,d:g.d,k:g.k,hit:new Set(),slot:slotIndex,
+      projIndex:j
+    });
   }
   if(w.ammo<=0){w.reload=g.rel;sfx("reload")}
-  particlesBurst(p.x+Math.cos(w.angle)*15,p.y+Math.sin(w.angle)*15,"#ffd47a",3);
+  particlesBurst(p.x+Math.cos(w.angle)*15,p.y+Math.sin(w.angle)*15,g.k==="molotov"?"#ff8a3b":"#ffd47a",g.k==="molotov"?6:3);
+}
+
+function molotovBurst(b){
+  sfx("explode");shake=Math.max(shake,5);
+  particlesBurst(b.x,b.y,"#ff7b32",18);
+  for(const e of enemies){
+    if(e.hp>0 && Math.hypot(e.x-b.x,e.y-b.y)<72){
+      hitEnemy(e,b.d*(e===undefined?1:.7),"fire");
+    }
+  }
+  // short-lived fire patch
+  particles.push({x:b.x,y:b.y,vx:0,vy:0,life:1.2,color:"#ff6b2d",size:16,firePatch:true});
 }
 function autoFire(dt){
   let live=enemies.filter(e=>e.hp>0).sort((a,b)=>d2(p,a)-d2(p,b));
   slots.forEach((w,i)=>{
-    if(!w)return;w.cd=Math.max(0,w.cd-dt);
+    if(!w)return;
+    if(w.i===14)return;
+    w.cd=Math.max(0,w.cd-dt);
     if(w.reload>0){w.reload-=dt;if(w.reload<=0){w.reload=0;w.ammo=weapons[w.i].m;sfx("reload")}return}
     const g=weapons[w.i],valid=live.filter(e=>d2(p,e)<=g.range&&clearLine(p,e));
     if(valid.length)fireWeapon(w,i,valid[i%valid.length]);
   });
 }
 function rewardScreen(){
-  let choices=weapons.slice(0,13).map((g,i)=>({i,n:g.n})).filter(o=>!slots.some(w=>w&&w.i===o.i)).sort(()=>Math.random()-.5).slice(0,3);
+  let choices=weapons.slice(0,15).map((g,i)=>({i,n:g.n})).filter(o=>!slots.some(w=>w&&w.i===o.i)).sort(()=>Math.random()-.5).slice(0,3);
   window.rewardChoices=choices;
   menu(`<h1>BOSS DEFEATED</h1><p>Choose one weapon.</p><div class="grid">${choices.map((o,i)=>`<div class="option"><b>${o.n}</b><br><small>${weapons[o.i].d} dmg • ${weapons[o.i].r}/s • range ${weapons[o.i].range}</small><br>${button("TAKE",`takeReward(${i})`)}</div>`).join("")}</div>${button("KEEP LOADOUT","nextWave()")}`);
 }
@@ -505,7 +533,7 @@ function takeReward(i){
 }
 function nextWave(){
   if(wave>=18&&bosses>=6){gameOver(true);return}
-  wave++;waveTime=45;spawnClock=0;enemies=enemies.filter(e=>e.hp>0&&!e.boss);if(wave===4&&!orb1){chooseOrb(false);return}if(wave===10&&!orb2){chooseOrb(true);return}introWave();
+  wave++;waveTime=45;spawnClock=0;enemies=enemies.filter(e=>e.hp>0&&!e.boss);introWave();
 }
 function gameOver(win){
   mode="end";paused=true;arena=null;try{delete localStorage.tlsRun17}catch{}sfx(win?"victory":"gameover");
@@ -525,7 +553,7 @@ function fuseMenu(){
   let cards=recipes.map((r,i)=>{
     let ai=slots.findIndex(w=>w&&w.i===r[0]),bi=slots.findIndex(w=>w&&w.i===r[1]);
     let haveA=ai>=0,haveB=bi>=0,ready=haveA&&haveB&&fusedCount<3;
-    let g=weapons[13+i];
+    let g=weapons[15+i];
     return `<div class="fusionCard ${ready?"ready":"locked"}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
         <small>RECIPE ${i+1}</small><small>${ready?"READY":"NEEDS "+(!haveA&&!haveB?"2 WEAPONS":"1 WEAPON")}</small>
@@ -554,8 +582,8 @@ function fuseMenu(){
 function doFuse(i){
   let r=recipes[i],a=slots.findIndex(w=>w&&w.i===r[0]),b=slots.findIndex(w=>w&&w.i===r[1]);
   if(a<0||b<0||fusedCount>=3)return;
-  slots[a]=newWeapon(13+i);slots[b]=null;fusedCount++;sfx("fuse");shake=8;
-  let g=weapons[13+i];
+  slots[a]=newWeapon(15+i);slots[b]=null;fusedCount++;sfx("fuse");shake=8;
+  let g=weapons[15+i];
   menu(`<div class="fusionBurst">⚡</div><h1 style="color:#f2cc67">FUSION COMPLETE</h1>
     <h2>${r[2]}</h2>
     <p>${weapons[r[0]].n} + ${weapons[r[1]].n}</p>
@@ -575,9 +603,44 @@ function dash(){
   p.immune=.5;dashCD=6;shake=3;sfx("dash");
 }
 
-function orbAttack(which,dt){let name=which===1?orb1:orb2;if(!name)return;if(which===1)orbCD1-=dt;else orbCD2-=dt;let cd=which===1?orbCD1:orbCD2;if(cd>0)return;let target=enemies.filter(e=>e.hp>0).sort((a,b)=>d2(p,a)-d2(p,b))[0];if(!target)return;let kind=name.toLowerCase(),dmg=name==="Fire"?18:name==="Frost"?14:name==="Lightning"?22:16;hitEnemy(target,dmg,kind==="lightning"?"shock":kind);particlesBurst(target.x,target.y,name==="Fire"?"#ff8738":name==="Frost"?"#7edfff":name==="Lightning"?"#85cfff":"#9bd84b",8);sfx(name==="Lightning"?"tesla":"laser");if(which===1)orbCD1=.9;else orbCD2=1.15}
-function chooseOrb(second=false){menu(`<h1>${second?"SECOND ":""}ORB UNLOCKED</h1><p>Automatic elemental attack.</p>${["Fire","Frost","Lightning","Poison"].map(n=>button(n,`setOrb('${n}',${second})`)).join("")}`)}
-function setOrb(n,second){if(second)orb2=n;else orb1=n;sfx("loot");hideMenu()}
+
+
+function updateBladeWeapon(dt){
+  let w=slots.find(w=>w&&w.i===14);
+  if(!w)return;
+  let count=Math.min(8,Math.max(1,w.proj||1));
+  const radius=36;
+  for(let i=0;i<count;i++){
+    let ang=runTime*4.6+i*(TAU/count);
+    let bx=p.x+Math.cos(ang)*radius,by=p.y+Math.sin(ang)*radius;
+    for(const e of enemies){
+      if(e.hp<=0)continue;
+      if(Math.hypot(e.x-bx,e.y-by)<(e.boss?27:15)){
+        let key="bladeHit"+i;
+        if(!e[key]||runTime-e[key]>.24){
+          e[key]=runTime;
+          hitEnemy(e,weapons[14].d+level*.55,"blade");
+          particlesBurst(bx,by,"#d9e6e1",4);
+          sfx("hit");
+        }
+      }
+    }
+  }
+}
+
+
+function takeLevelUpgrade(i){
+  let o=levelChoices[i];if(!o)return;
+  if(o.type==="proj"){
+    let w=slots[o.slot];
+    if(w)w.proj=Math.min(8,(w.proj||1)+1);
+  }else if(o.type==="heal"){
+    p.max+=4;p.hp=Math.min(p.max,p.hp+20);
+  }else if(o.type==="speed"){
+    p.speed*=1.06;
+  }
+  sfx("loot");hideMenu();
+}
 let autoSaveClock=0;
 function update(dt){
   if(!p)return;runTime+=dt;autoSaveClock+=dt;if(autoSaveClock>12){autoSaveClock=0;saveGame()}noticeT=Math.max(0,noticeT-dt);if(noticeT<=0)$("notice").textContent="";
@@ -590,15 +653,20 @@ function update(dt){
     let ox=p.x,oy=p.y;p.x+=dx*sp*dt;p.y+=dy*sp*dt;resolveCollision(p,10);
     confineToArena(p,12);if(Math.hypot(p.x-ox,p.y-oy)>0.2)p.moveAngle=Math.atan2(dy,dx);
   }
-  autoFire(dt);orbAttack(1,dt);orbAttack(2,dt);
+  autoFire(dt);updateBladeWeapon(dt);
   for(const b of bullets){
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
-    if(blockedAt(b.x,b.y,2)){b.life=0;particlesBurst(b.x,b.y,"#b7a98c",3);sfx("hit");continue}
+    if(blockedAt(b.x,b.y,2)){
+      if(b.k==="molotov")molotovBurst(b);
+      else{particlesBurst(b.x,b.y,"#b7a98c",3);sfx("hit")}
+      b.life=0;continue;
+    }
     for(const e of enemies){
       if(e.hp<=0||b.hit.has(e))continue;
       if(Math.hypot(b.x-e.x,b.y-e.y)<(e.boss?24:12)){
         b.hit.add(e);hitEnemy(e,b.d,b.k);
         if(b.k==="blast"){for(const o of enemies)if(o!==e&&o.hp>0&&d2(o,e)<60)hitEnemy(o,b.d*.55,b.k);sfx("explode");shake=7}
+        if(b.k==="molotov"){molotovBurst(b);b.life=0}
         if(b.k==="shot"||b.k==="bullet"||b.k==="ice"||b.k==="poison"||b.k==="fire")b.life=0;
       }
     }
@@ -632,11 +700,18 @@ function update(dt){
   enemies=enemies.filter(e=>e.hp>0);
 
   for(const x of xpDrops){
-    let d=d2(x,p);if(d<120){x.x+=(p.x-x.x)*dt*5;x.y+=(p.y-x.y)*dt*5}
+    let d=d2(x,p);
+    if(d<155){
+      let pull=d<70?12:8;
+      x.x+=(p.x-x.x)*dt*pull;
+      x.y+=(p.y-x.y)*dt*pull;
+    }
     if(d<16){xp+=x.v;x.v=0;sfx("xp")}
   }
   xpDrops=xpDrops.filter(x=>x.v>0);
-  if(xp>=xpNeed){xp-=xpNeed;level++;xpNeed=Math.floor(xpNeed*1.22);p.max+=4;p.hp=Math.min(p.max,p.hp+20);sfx("level");notice(`LEVEL ${level}`)}
+  if(xp>=xpNeed){
+    xp-=xpNeed;level++;xpNeed=Math.floor(xpNeed*1.22);sfx("level");showLevelUp();
+  }
   for(const l of loot){
     if(d2(l,p)<20){if(l.type==="med")p.hp=Math.min(p.max,p.hp+35);l.dead=1;sfx("loot")}
   }
@@ -768,8 +843,14 @@ function drawWeaponSprite(w){
     ctx.fillStyle="#62748e";ctx.fillRect(7,-4,40,8);ctx.fillStyle="#9bd5ff";ctx.fillRect(16,-7,22,3);ctx.fillStyle="#d4eeff";ctx.fillRect(43,-1,12,2);
   }else if(i===12){
     ctx.fillStyle="#715a91";ctx.fillRect(8,-6,27,12);ctx.fillStyle="#b394ff";ctx.beginPath();ctx.arc(36,0,6,0,TAU);ctx.fill();ctx.fillStyle="#d8ccff";ctx.fillRect(41,-2,7,4);
+  }else if(i===13){
+    ctx.fillStyle="#6b4a33";ctx.fillRect(11,-7,12,14);ctx.fillStyle="#d5b17b";ctx.fillRect(15,-11,4,5);
+    ctx.fillStyle="#ff7b32";ctx.fillRect(15,-15,4,5);ctx.fillStyle="#3a2c25";ctx.fillRect(7,3,7,5);
+  }else if(i===14){
+    ctx.fillStyle="#dbe5e1";ctx.beginPath();ctx.moveTo(10,-2);ctx.lineTo(36,-7);ctx.lineTo(42,0);ctx.lineTo(36,7);ctx.closePath();ctx.fill();
+    ctx.fillStyle="#56625f";ctx.fillRect(7,-5,5,10);
   }else{
-    const fi=i-13;
+    const fi=i-15;
     const fusedColors=["#d2a642","#7db8d1","#91d8e6","#a6c959","#e06a73","#ad8fe8","#c3a179","#db7a42"];
     ctx.fillStyle=fusedColors[fi%fusedColors.length];ctx.fillRect(7,-6,32,12);
     ctx.fillStyle="#f4db7e";ctx.fillRect(31,-4,12,8);
@@ -819,9 +900,36 @@ function draw(){
   for(const x of xpDrops){ctx.fillStyle=x.v>20?"#c78aff":"#6fdfff";ctx.beginPath();ctx.moveTo(x.x,x.y-5);ctx.lineTo(x.x+4,x.y);ctx.lineTo(x.x,x.y+5);ctx.lineTo(x.x-4,x.y);ctx.fill()}
   for(const l of loot){ctx.fillStyle=l.type==="med"?"#d9e7df":"#c7a75d";ctx.fillRect(l.x-7,l.y-7,14,14);ctx.fillStyle="#fff";ctx.fillRect(l.x-2,l.y-5,4,10);ctx.fillRect(l.x-5,l.y-2,10,4)}
   for(const e of enemies)drawActor(e,false);
-  drawActor(p,true);drawWeaponLines();if(orb1){ctx.fillStyle=orb1==="Fire"?"#ff8738":orb1==="Frost"?"#7edfff":orb1==="Lightning"?"#85cfff":"#9bd84b";ctx.beginPath();ctx.arc(p.x+Math.cos(runTime*3)*28,p.y+Math.sin(runTime*3)*28,5,0,TAU);ctx.fill()}if(orb2){ctx.fillStyle=orb2==="Fire"?"#ff8738":orb2==="Frost"?"#7edfff":orb2==="Lightning"?"#85cfff":"#9bd84b";ctx.beginPath();ctx.arc(p.x+Math.cos(runTime*2.3+Math.PI)*34,p.y+Math.sin(runTime*2.3+Math.PI)*34,5,0,TAU);ctx.fill()}
-  for(const b of bullets){ctx.fillStyle=b.enemy?"#ff6859":b.k==="ice"?"#7edfff":b.k==="poison"?"#9bd84b":b.k==="fire"?"#ff8738":b.k==="shock"?"#6fd8ff":"#ffe29d";ctx.beginPath();ctx.arc(b.x,b.y,b.k==="blast"?5:2,0,TAU);ctx.fill()}
-  for(const f of particles){ctx.globalAlpha=clamp(f.life*2,0,1);ctx.fillStyle=f.color;ctx.fillRect(f.x,f.y,f.size,f.size)}ctx.globalAlpha=1;
+  drawActor(p,true);drawWeaponLines();{
+    let bw=slots.find(w=>w&&w.i===14);
+    if(bw){
+      let count=Math.min(8,Math.max(1,bw.proj||1));
+      for(let i=0;i<count;i++){
+        let ang=runTime*4.6+i*(TAU/count);
+        let bx=p.x+Math.cos(ang)*36,by=p.y+Math.sin(ang)*36;
+        ctx.save();ctx.translate(bx,by);ctx.rotate(ang+Math.PI/2);
+        ctx.fillStyle="#d8e1de";ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(4,4);ctx.lineTo(0,9);ctx.lineTo(-4,4);ctx.closePath();ctx.fill();
+        ctx.fillStyle="#5f6b67";ctx.fillRect(-1,7,2,7);
+        ctx.restore();
+      }
+    }
+  }
+  for(const b of bullets){
+    if(b.k==="molotov"){
+      ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.vy,b.vx)+runTime*8);
+      ctx.fillStyle="#805b3a";ctx.fillRect(-4,-7,8,12);
+      ctx.fillStyle="#d7b27a";ctx.fillRect(-2,-10,4,4);
+      ctx.fillStyle="#ff7b32";ctx.fillRect(-2,-13,4,4);ctx.restore();
+    }else{
+      ctx.fillStyle=b.enemy?"#ff6859":b.k==="ice"?"#7edfff":b.k==="poison"?"#9bd84b":b.k==="fire"?"#ff8738":b.k==="shock"?"#6fd8ff":"#ffe29d";
+      ctx.beginPath();ctx.arc(b.x,b.y,b.k==="blast"?5:2,0,TAU);ctx.fill();
+    }
+  }
+  for(const f of particles){
+    ctx.globalAlpha=clamp(f.life*2,0,1);ctx.fillStyle=f.color;
+    if(f.firePatch){ctx.beginPath();ctx.arc(f.x,f.y,f.size*(.8+.2*Math.sin(runTime*12)),0,TAU);ctx.fill()}
+    else ctx.fillRect(f.x,f.y,f.size,f.size)
+  }ctx.globalAlpha=1;
   ctx.restore();
 
   // joystick
@@ -840,7 +948,7 @@ function updateHUD(){
   let b=enemies.find(e=>e.boss&&e.hp>0);$("boss").innerHTML=b?`${bossNames[b.bi]} — ${Math.ceil(b.hp)} HP<div class="bar"><i style="width:${b.hp/b.max*100}%"></i></div>`:"";
   for(let i=0;i<5;i++){
     let el=$("g"+i),w=slots[i],unlock=i<slotLimit();
-    if(w){let g=weapons[w.i];el.className="gun active";el.innerHTML=`<b>${g.n}</b>${w.reload>0?"RELOAD "+w.reload.toFixed(1):w.ammo+" / "+g.m}`}
+    if(w){let g=weapons[w.i],proj=(w.proj||1)>1?` • ×${w.proj}`:"";el.className="gun active";el.innerHTML=w.i===14?`<b>${g.n}</b>${Math.min(8,w.proj||1)} ORBITING`:`<b>${g.n}</b>${w.reload>0?"RELOAD "+w.reload.toFixed(1):w.ammo+" / "+g.m}${proj}`}
     else{el.className="gun "+(unlock?"":"locked");el.innerHTML=`<b>SLOT ${i+1}</b>${unlock?"EMPTY":"LOCKED"}`}
   }
   $("dashBtn").textContent=dashCD>0?"CD "+Math.ceil(dashCD):"DASH";
