@@ -275,19 +275,71 @@ function drawPortrait(boss,t){
 function notice(t){$("notice").textContent=t;noticeT=2.6}
 function bossAlive(){return enemies.some(e=>e.boss&&e.hp>0)}
 
+
 function buildingRects(cx,cy){
   const bx=cx*320,by=cy*320,seed=hash(cx,cy,5),variant=Math.floor(seed*5);
+
+  // Roads occupy:
+  // vertical: x = 0..96
+  // horizontal: y = 0..70
+  // Buildings must remain inside the lot x>=104, y>=78.
+  const lotX=bx+104, lotY=by+78, lotW=196, lotH=222;
   let a=[];
-  if(variant===0)a=[[bx+108,by+82,118,92],[bx+244,by+188,52,68],[bx+10,by+102,36,54]];
-  if(variant===1)a=[[bx+112,by+76,70,116],[bx+188,by+90,48,64],[bx+246,by+196,46,60]];
-  if(variant===2)a=[[bx+112,by+88,126,54],[bx+112,by+150,58,58],[bx+180,by+150,58,58],[bx+250,by+92,40,42]];
-  if(variant===3)a=[[bx+112,by+80,54,110],[bx+174,by+80,70,52],[bx+174,by+140,70,50],[bx+252,by+204,38,46]];
-  if(variant===4)a=[[bx+104,by+78,136,104],[bx+250,by+88,38,32],[bx+250,by+128,38,48]];
-  return a;
+
+  if(variant===0){
+    a=[[lotX+4,lotY+4,112,88],[lotX+126,lotY+116,54,70],[lotX+8,lotY+112,58,54]];
+  }
+  if(variant===1){
+    a=[[lotX+8,lotY+2,68,112],[lotX+84,lotY+14,50,62],[lotX+140,lotY+120,44,60]];
+  }
+  if(variant===2){
+    a=[[lotX+4,lotY+10,122,54],[lotX+4,lotY+72,58,58],[lotX+72,lotY+72,58,58],[lotX+142,lotY+14,38,44]];
+  }
+  if(variant===3){
+    a=[[lotX+6,lotY+4,52,108],[lotX+66,lotY+4,70,52],[lotX+66,lotY+64,70,50],[lotX+146,lotY+130,34,48]];
+  }
+  if(variant===4){
+    a=[[lotX+2,lotY+2,132,102],[lotX+144,lotY+10,36,34],[lotX+144,lotY+52,36,48]];
+  }
+
+  // Final safety clamp: reject anything that escapes the lot.
+  return a.filter(r =>
+    r[0] >= lotX &&
+    r[1] >= lotY &&
+    r[0] + r[2] <= lotX + lotW &&
+    r[1] + r[3] <= lotY + lotH
+  );
 }
+
+function rectOverlap(a,b,pad=0){
+  return !(a[0]+a[2]+pad<=b[0] || b[0]+b[2]+pad<=a[0] || a[1]+a[3]+pad<=b[1] || b[1]+b[3]+pad<=a[1]);
+}
+function clearPropSpot(rect,blocks,placed=[]){
+  return !blocks.some(b=>rectOverlap(rect,b,3)) && !placed.some(b=>rectOverlap(rect,b,3));
+}
+
 function nearbyObstacles(x,y){
   let out=[];let step=map?180:320,ci=Math.floor(x/step),cj=Math.floor(y/step);
-  for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++){let bx=i*step,by=j*step,n=hash(i,j,11);if(!map){out.push(...buildingRects(i,j));if(n>.25)out.push([bx+260,by+230,26,14]);if(n>.55)out.push([bx+50,by+220,18,10]);if(n>.72)out.push([bx+72,by+228,12,28])}else{if(n<.58)out.push([bx+65,by+55,18,38]);if(n>.72)out.push([bx+108,by+92,48,34]);if(n>.88)out.push([bx+30,by+122,55,12])}}
+  for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++){
+    let bx=i*step,by=j*step,n=hash(i,j,11);
+    if(!map){
+      let rects=buildingRects(i,j).filter(r=>!overlapsRoad(r,i,j)),placed=[];
+      out.push(...rects);
+
+      let car=[bx+260,by+230,28,14];
+      if(n>.25 && clearPropSpot(car,rects,placed)){out.push(car);placed.push(car)}
+
+      let dumpster=[bx+50,by+220,18,10];
+      if(n>.55 && clearPropSpot(dumpster,rects,placed)){out.push(dumpster);placed.push(dumpster)}
+
+      let lamp=[bx+72,by+228,12,28];
+      if(n>.72 && clearPropSpot(lamp,rects,placed)){out.push(lamp);placed.push(lamp)}
+    }else{
+      if(n<.58)out.push([bx+65,by+55,18,38]);
+      if(n>.72)out.push([bx+108,by+92,48,34]);
+      if(n>.88)out.push([bx+30,by+122,55,12]);
+    }
+  }
   return out;
 }
 function blockedAt(x,y,r=8){
@@ -307,21 +359,68 @@ function clearLine(a,b){
   for(let i=1;i<steps;i++){let t=i/steps;if(blockedAt(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,3))return false}
   return true;
 }
+
 function steer(e,target){
-  let base=Math.atan2(target.y-e.y,target.x-e.x),speed=e.speed;
-  if(clearLine(e,target))return {x:Math.cos(base)*speed,y:Math.sin(base)*speed};
-  const angles=[.45,-.45,.85,-.85,1.25,-1.25,1.57,-1.57];
-  let best=null,bestScore=1e9;
-  for(let a of angles){
-    let ang=base+a,tx=e.x+Math.cos(ang)*54,ty=e.y+Math.sin(ang)*54;
-    if(blockedAt(tx,ty,e.boss?18:9))continue;
-    let score=Math.hypot(target.x-tx,target.y-ty)+Math.abs(a)*24;
-    if(score<bestScore){bestScore=score;best={x:Math.cos(ang)*speed,y:Math.sin(ang)*speed}}
+  let direct=Math.atan2(target.y-e.y,target.x-e.x),speed=e.speed;
+
+  if(clearLine(e,target)){
+    e.navAngle=direct;e.navHold=0;
+    return {x:Math.cos(direct)*speed,y:Math.sin(direct)*speed};
   }
-  if(best)return best;
-  return {x:Math.cos(base+Math.PI/2)*speed,y:Math.sin(base+Math.PI/2)*speed};
+
+  e.navHold=Math.max(0,(e.navHold||0)-.016);
+
+  if(e.navHold>0 && Number.isFinite(e.navAngle)){
+    let tx=e.x+Math.cos(e.navAngle)*46,ty=e.y+Math.sin(e.navAngle)*46;
+    if(!blockedAt(tx,ty,e.boss?18:9)){
+      return {x:Math.cos(e.navAngle)*speed,y:Math.sin(e.navAngle)*speed};
+    }
+  }
+
+  let candidates=[.22,-.22,.42,-.42,.66,-.66,.92,-.92,1.18,-1.18,1.48,-1.48,Math.PI];
+  let best=null,bestScore=1e9;
+
+  for(let off of candidates){
+    let ang=direct+off,clear=0;
+    for(let step=18;step<=108;step+=18){
+      let tx=e.x+Math.cos(ang)*step,ty=e.y+Math.sin(ang)*step;
+      if(blockedAt(tx,ty,e.boss?18:9))break;
+      clear=step;
+    }
+    if(clear<24)continue;
+
+    let tx=e.x+Math.cos(ang)*clear,ty=e.y+Math.sin(ang)*clear;
+    let progress=Math.hypot(target.x-tx,target.y-ty);
+    let turnPenalty=Math.abs(off)*18;
+    let clearanceBonus=clear*.38;
+    let score=progress+turnPenalty-clearanceBonus;
+
+    if(score<bestScore){bestScore=score;best={ang,clear}}
+  }
+
+  if(best){
+    e.navAngle=best.ang;
+    e.navHold=.32+Math.min(.42,best.clear/220);
+    return {x:Math.cos(best.ang)*speed,y:Math.sin(best.ang)*speed};
+  }
+
+  let side=(hash(Math.floor(e.x/24),Math.floor(e.y/24),e.t||0)>.5?1:-1);
+  let ang=direct+side*Math.PI/2;
+  e.navAngle=ang;e.navHold=.3;
+  return {x:Math.cos(ang)*speed,y:Math.sin(ang)*speed};
 }
 
+
+function separateEnemies(e){
+  for(const o of enemies){
+    if(o===e||o.hp<=0)continue;
+    let dx=e.x-o.x,dy=e.y-o.y,d=Math.hypot(dx,dy),min=(e.boss?22:10)+(o.boss?22:10);
+    if(d>0&&d<min){
+      let push=(min-d)*.28;
+      e.x+=dx/d*push;e.y+=dy/d*push;
+    }
+  }
+}
 function spawnEnemy(t=(wave-1)%mobNames.length,x=null,y=null){
   let a=rnd(0,TAU),r=Math.max(innerWidth,innerHeight)*.55+120;
   let ex=x??p.x+Math.cos(a)*r,ey=y??p.y+Math.sin(a)*r;
@@ -511,9 +610,14 @@ function update(dt){
     e.cd-=dt;e.slow=Math.max(0,e.slow-dt);
     if(e.poison>0){e.poison-=dt;e.hp-=4*dt}
     let v=steer(e,p),mul=e.slow>0?.6:1;
-    e.x+=v.x*mul*dt;e.y+=v.y*mul*dt;resolveCollision(e,e.boss?20:9);if(e.boss)confineToArena(e,24);
+    e.x+=v.x*mul*dt;e.y+=v.y*mul*dt;resolveCollision(e,e.boss?20:9);separateEnemies(e);resolveCollision(e,e.boss?20:9);if(e.boss)confineToArena(e,24);
     let moved=Math.hypot(e.x-e.lastx,e.y-e.lasty);e.stuck=moved<1?e.stuck+dt:0;
-    if(e.stuck>.5){e.x+=rnd(-1,1)*20*dt;e.y+=rnd(-1,1)*20*dt;e.stuck=0}
+    if(e.stuck>.38){
+      let base=Math.atan2(p.y-e.y,p.x-e.x),side=hash(Math.floor(e.x/30),Math.floor(e.y/30),e.t||0)>.5?1:-1;
+      e.navAngle=base+side*(Math.PI/2+rnd(-.25,.25));e.navHold=.55;
+      e.x+=Math.cos(e.navAngle)*16;e.y+=Math.sin(e.navAngle)*16;
+      resolveCollision(e,e.boss?20:9);e.stuck=0;
+    }
     e.lastx=e.x;e.lasty=e.y;
     let dist=d2(e,p);
     if(dist<(e.boss?36:19)&&e.cd<=0){e.cd=e.boss?.55:1.0;damagePlayer(e.boss?16:7);e.attackT=.18;sfx("zombie")}
@@ -556,6 +660,14 @@ function drawBuilding(x,y,w,h,cx,cy,idx){
   if(seed>.7){ctx.fillStyle="#725746";ctx.fillRect(x+8,y+h-18,24,18);ctx.fillStyle="#be9d5f";ctx.fillRect(x+11,y+h-14,18,4)}
   if(seed<.22){ctx.strokeStyle="#171c1b";ctx.beginPath();ctx.moveTo(x+3,y+10);ctx.lineTo(x+w*.4,y+h*.65);ctx.lineTo(x+w*.25,y+h);ctx.stroke()}
 }
+
+
+function overlapsRoad(rect,cx,cy){
+  const bx=cx*320,by=cy*320;
+  const vertical=[bx,by,96,320];
+  const horizontal=[bx,by,320,70];
+  return rectOverlap(rect,vertical,0)||rectOverlap(rect,horizontal,0);
+}
 function drawCity(camX,camY,z){
   const minI=Math.floor((camX-innerWidth/2/z)/320)-1,maxI=Math.floor((camX+innerWidth/2/z)/320)+1;
   const minJ=Math.floor((camY-innerHeight/2/z)/320)-1,maxJ=Math.floor((camY+innerHeight/2/z)/320)+1;
@@ -564,13 +676,40 @@ function drawCity(camX,camY,z){
     ctx.fillStyle="#383f3e";ctx.fillRect(bx,by,320,320);
     ctx.fillStyle="#242d2b";ctx.fillRect(bx+96,by,224,70);ctx.fillRect(bx,by+64,96,256);
     ctx.fillStyle="#505655";ctx.fillRect(bx+104,by+70,216,250);
-    ctx.strokeStyle="#79745b";ctx.setLineDash([16,14]);ctx.beginPath();ctx.moveTo(bx+46,by);ctx.lineTo(bx+46,by+320);ctx.moveTo(bx+96,by+32);ctx.lineTo(bx+320,by+32);ctx.stroke();ctx.setLineDash([]);
-    let rects=buildingRects(i,j);rects.forEach((r,k)=>drawBuilding(...r,i,j,k));
-    let n=hash(i,j,11);
-    if(n>.25)drawCar(bx+260,by+230,n);
-    if(n>.55){ctx.fillStyle="#4d5b52";ctx.fillRect(bx+50,by+220,18,10);ctx.fillStyle="#222";ctx.fillRect(bx+52,by+218,5,3)}
-    if(n>.72){ctx.fillStyle="#242c2c";ctx.fillRect(bx+72,by+228,4,28);ctx.fillStyle="#c6b36c";ctx.fillRect(bx+67,by+225,14,5)}
-    if(n<.18){ctx.fillStyle="#2c3531";for(let q=0;q<8;q++)ctx.fillRect(bx+115+q*8,by+240+(q%2)*5,5,5)}
+    ctx.strokeStyle="#79745b";ctx.setLineDash([16,14]);ctx.beginPath();
+    ctx.moveTo(bx+46,by);ctx.lineTo(bx+46,by+320);
+    ctx.moveTo(bx+96,by+32);ctx.lineTo(bx+320,by+32);ctx.stroke();ctx.setLineDash([]);
+
+    let rects=buildingRects(i,j).filter(r=>!overlapsRoad(r,i,j));
+    rects.forEach((r,k)=>drawBuilding(...r,i,j,k));
+
+    let n=hash(i,j,11),placed=[];
+
+    // Candidate prop spots are validated against the current building layout.
+    let car=[bx+260,by+230,28,14];
+    if(n>.25 && clearPropSpot(car,rects,placed)){
+      drawCar(car[0],car[1],n);placed.push(car);
+    }
+
+    let dumpster=[bx+50,by+220,18,10];
+    if(n>.55 && clearPropSpot(dumpster,rects,placed)){
+      ctx.fillStyle="#4d5b52";ctx.fillRect(dumpster[0],dumpster[1],18,10);
+      ctx.fillStyle="#222";ctx.fillRect(dumpster[0]+2,dumpster[1]-2,5,3);
+      placed.push(dumpster);
+    }
+
+    let lamp=[bx+72,by+228,12,28];
+    if(n>.72 && clearPropSpot(lamp,rects,placed)){
+      ctx.fillStyle="#242c2c";ctx.fillRect(lamp[0]+5,lamp[1]+3,4,25);
+      ctx.fillStyle="#c6b36c";ctx.fillRect(lamp[0],lamp[1],14,5);
+      placed.push(lamp);
+    }
+
+    let rubble=[bx+115,by+240,64,16];
+    if(n<.18 && clearPropSpot(rubble,rects,placed)){
+      ctx.fillStyle="#2c3531";
+      for(let q=0;q<8;q++)ctx.fillRect(bx+115+q*8,by+240+(q%2)*5,5,5);
+    }
   }
 }
 function drawCar(x,y,n){
@@ -594,8 +733,64 @@ function drawActor(e,player=false){
   ctx.restore();
   if(!player){ctx.fillStyle="#301f1f";ctx.fillRect(e.x-11,e.y-(boss?32:25),22,3);ctx.fillStyle="#e15b50";ctx.fillRect(e.x-11,e.y-(boss?32:25),22*clamp(e.hp/e.max,0,1),3)}
 }
+
+function drawWeaponSprite(w){
+  const g=weapons[w.i],i=w.i;
+  ctx.save();
+  ctx.rotate(w.angle||0);
+  let kick=Math.max(0,(w.cd||0)*10);
+  ctx.translate(-Math.min(4,kick),0);
+  ctx.fillStyle="#d7b792";ctx.fillRect(3,-3,5,6);
+
+  if(i===0){
+    ctx.fillStyle="#78877c";ctx.fillRect(8,-3,25,6);ctx.fillStyle="#2e3b35";ctx.fillRect(16,3,7,7);ctx.fillStyle="#b9c4be";ctx.fillRect(30,-2,8,4);
+  }else if(i===1){
+    ctx.fillStyle="#56656a";ctx.fillRect(7,-4,20,8);ctx.fillStyle="#26322f";ctx.fillRect(13,4,6,8);ctx.fillStyle="#aeb8b4";ctx.fillRect(24,-2,7,4);
+  }else if(i===2){
+    ctx.fillStyle="#7f6246";ctx.fillRect(7,-3,10,6);ctx.fillStyle="#454f4b";ctx.fillRect(16,-4,25,8);ctx.fillStyle="#c2b28a";ctx.fillRect(23,4,11,4);
+  }else if(i===3){
+    ctx.fillStyle="#5f6b66";ctx.fillRect(7,-3,38,6);ctx.fillStyle="#202b28";ctx.fillRect(17,3,7,8);ctx.fillStyle="#87a2a5";ctx.fillRect(18,-8,15,4);ctx.fillStyle="#c8d1cd";ctx.fillRect(42,-1,10,2);
+  }else if(i===4){
+    ctx.fillStyle="#6e7a43";ctx.fillRect(5,-6,32,12);ctx.fillStyle="#d2aa61";ctx.beginPath();ctx.moveTo(37,-6);ctx.lineTo(49,0);ctx.lineTo(37,6);ctx.fill();ctx.fillStyle="#394237";ctx.fillRect(12,6,7,7);
+  }else if(i===5){
+    ctx.fillStyle="#3f6d7b";ctx.fillRect(8,-5,25,10);ctx.fillStyle="#83d7ff";ctx.fillRect(28,-7,5,14);ctx.fillStyle="#a5e8ff";ctx.fillRect(34,-2,8,4);
+  }else if(i===6){
+    ctx.fillStyle="#539ab2";ctx.fillRect(8,-5,26,10);ctx.fillStyle="#a8efff";ctx.fillRect(27,-7,8,14);ctx.fillStyle="#e3fbff";ctx.fillRect(35,-2,7,4);
+  }else if(i===7){
+    ctx.fillStyle="#7f4d2f";ctx.fillRect(8,-5,24,10);ctx.fillStyle="#d36a2d";ctx.fillRect(27,-3,12,6);ctx.fillStyle="#3c3933";ctx.fillRect(15,5,8,7);
+  }else if(i===8){
+    ctx.fillStyle="#688341";ctx.fillRect(8,-5,24,10);ctx.fillStyle="#a7d84a";ctx.fillRect(25,-6,8,12);ctx.fillStyle="#d8f88c";ctx.fillRect(33,-2,8,4);
+  }else if(i===9){
+    ctx.fillStyle="#5f6665";ctx.fillRect(8,-6,18,12);ctx.fillStyle="#969d9b";for(let k=0;k<3;k++)ctx.fillRect(24,-5+k*5,18,2);ctx.fillStyle="#2f3734";ctx.fillRect(12,6,8,7);
+  }else if(i===10){
+    ctx.fillStyle="#884b58";ctx.fillRect(8,-5,27,10);ctx.fillStyle="#ff7184";ctx.fillRect(31,-3,12,6);ctx.fillStyle="#ffd3db";ctx.fillRect(39,-1,8,2);
+  }else if(i===11){
+    ctx.fillStyle="#62748e";ctx.fillRect(7,-4,40,8);ctx.fillStyle="#9bd5ff";ctx.fillRect(16,-7,22,3);ctx.fillStyle="#d4eeff";ctx.fillRect(43,-1,12,2);
+  }else if(i===12){
+    ctx.fillStyle="#715a91";ctx.fillRect(8,-6,27,12);ctx.fillStyle="#b394ff";ctx.beginPath();ctx.arc(36,0,6,0,TAU);ctx.fill();ctx.fillStyle="#d8ccff";ctx.fillRect(41,-2,7,4);
+  }else{
+    const fi=i-13;
+    const fusedColors=["#d2a642","#7db8d1","#91d8e6","#a6c959","#e06a73","#ad8fe8","#c3a179","#db7a42"];
+    ctx.fillStyle=fusedColors[fi%fusedColors.length];ctx.fillRect(7,-6,32,12);
+    ctx.fillStyle="#f4db7e";ctx.fillRect(31,-4,12,8);
+    ctx.fillStyle="#fff2b5";ctx.fillRect(40,-2,9,4);
+    ctx.fillStyle="#493d25";ctx.fillRect(14,6,7,7);
+  }
+
+  if((w.cd||0)>0 && (w.cd||0)<0.08){
+    ctx.fillStyle = g.k==="fire" ? "#ff7c2e" : g.k==="ice" ? "#9ceeff" : g.k==="poison" ? "#a8e35b" : g.k==="shock" ? "#8adfff" : "#ffd56d";
+    ctx.beginPath();ctx.moveTo(48,0);ctx.lineTo(58,-5);ctx.lineTo(55,0);ctx.lineTo(58,5);ctx.fill();
+  }
+  ctx.restore();
+}
 function drawWeaponLines(){
-  slots.forEach(w=>{if(!w)return;ctx.save();ctx.translate(p.x,p.y-2);ctx.rotate(w.angle||0);ctx.fillStyle="#bac7bf";ctx.fillRect(6,-2,18,4);ctx.fillStyle="#26332d";ctx.fillRect(10,2,5,5);ctx.restore()})
+  slots.forEach(w=>{
+    if(!w)return;
+    ctx.save();
+    ctx.translate(p.x,p.y-2);
+    drawWeaponSprite(w);
+    ctx.restore();
+  });
 }
 
 function drawCurrentMap(){
