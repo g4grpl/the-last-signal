@@ -44,6 +44,30 @@ small{color:#a8b8ae}
 input[type=range]{width:100%}
 #portrait{width:160px!important;height:115px!important;max-width:45vw!important;max-height:28dvh!important;margin:auto;display:block}
 @media(max-width:700px){#bars{width:160px}.gun{width:52px;height:55px}#bottom{gap:3px}.round{width:48px;height:48px}#stats{display:none}}
+
+.fusionHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.fusionCount{padding:6px 10px;border:1px solid #b18b43;border-radius:999px;color:#f4d480;background:#2b2415;font:800 12px system-ui}
+.fusionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left}
+.fusionCard{border:1px solid #4f6459;border-radius:10px;padding:10px;background:#1a2923;position:relative;overflow:hidden}
+.fusionCard.ready{border-color:#d8b253;box-shadow:inset 0 0 0 1px #d8b253;background:linear-gradient(145deg,#2a2e1d,#1b2922)}
+.fusionCard.locked{opacity:.72}
+.fusionRecipe{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin:7px 0}
+.fusionPart{border:1px solid #43564c;border-radius:7px;padding:7px;text-align:center;min-width:0;background:#111d18}
+.fusionPart.owned{border-color:#5f9a69;background:#17261a}
+.fusionPart.missing{border-color:#5b4d4d;background:#211818;color:#a99898}
+.fusionPart b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:800 11px system-ui}
+.fusionMark{font-size:18px;font-weight:900;color:#d7b85f}
+.fusionResult{border-top:1px solid #3c5147;margin-top:8px;padding-top:8px}
+.fusionResult b{color:#f0cb67;font-size:14px}
+.fusionStats{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:7px}
+.fusionStat{background:#111a17;border-radius:6px;padding:5px;text-align:center}
+.fusionStat small{display:block;font-size:8px}
+.fusionStat strong{font:800 11px system-ui}
+.fuseReady{width:100%;margin:9px 0 0;background:#9f7c2e;border-color:#e6c15e;color:#fff5d4}
+.fusionHint{font:500 11px system-ui;color:#aebdb4;margin:4px 0 10px}
+.fusionBurst{font-size:46px;animation:fusionPulse .7s ease-out}
+@keyframes fusionPulse{0%{transform:scale(.5);opacity:.2}60%{transform:scale(1.18);opacity:1}100%{transform:scale(1);opacity:1}}
+@media(max-width:650px){.fusionGrid{grid-template-columns:1fr}.fusionStats{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body>
@@ -58,7 +82,10 @@ input[type=range]{width:100%}
       <small id="status"></small>
     </div>
     <div id="wave" class="card"></div>
-    <div id="stats" class="card"></div>
+    <div style="display:flex;gap:6px;pointer-events:auto">
+      <div id="stats" class="card"></div>
+      <button id="pauseBtn" class="round" style="width:44px;height:44px">Ⅱ</button>
+    </div>
   </div>
   <div id="boss"></div>
   <div id="notice"></div>
@@ -186,35 +213,43 @@ const mobNames=["Walker","Runner","Tank","Spitter","Exploder","Ghost","Armored",
 const bossNames=["Crusher","Plague King","Phantom","Frost Titan","Reaper","Overlord"];
 const mobColors=["#79905a","#a4b75c","#647342","#9bb954","#d87b48","#aaa5c4","#758589","#8fca39","#72cbe8","#d9bb52","#72509d","#bc6faf","#aa9a80","#aa495b","#6594aa"];
 
-let mode="home",paused=true,p=null,enemies=[],bullets=[],particles=[],xpDrops=[],loot=[],wave=1,waveTime=60,spawnClock=0,kills=0,level=1,xp=0,xpNeed=30,bosses=0,noticeT=0,shake=0,slots=[],dashCD=0,fusedCount=0,last=0,runTime=0;
-let stick=null;
+let mode="home",paused=true,p=null,enemies=[],bullets=[],particles=[],xpDrops=[],loot=[],wave=1,waveTime=45,spawnClock=0,kills=0,level=1,xp=0,xpNeed=30,bosses=0,noticeT=0,shake=0,slots=[],dashCD=0,fusedCount=0,last=0,runTime=0;
+let stick=null,map=0,tutorial=false,orb1=null,orb2=null,orbCD1=0,orbCD2=0,scene=0,arena=null;
 
 function menu(html){paused=true;$("menu").style.display="flex";$("panel").innerHTML=html;sfx("tap")}
 function hideMenu(){paused=false;$("menu").style.display="none";last=performance.now()}
 function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
-  mode="home";$("hud").hidden=true;
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — CITY REBUILT</h2>
-  <p>18 waves. 6 bosses. Five weapon slots. Automatic targeting. Fusion weapons.</p>
-  ${button("START CAMPAIGN","startGame()")}${button("SETTINGS","settingsMenu()")}
-  <p><small>Landscape recommended • Headphones make the apocalypse louder.</small></p>`);
+  mode="home";paused=true;arena=null;$("hud").hidden=true;
+  let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
+  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — FULL EDITION</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
-  menu(`<h1>SETTINGS</h1>
-  <label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label>
-  <label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label>
-  <label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label>
-  ${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
+  menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
 }
-
+function bestiary(){
+  menu(`<h1>BESTIARY</h1><div class="grid">${mobNames.map((n,i)=>`<div class="option"><b style="color:${mobColors[i]}">${n}</b><br><small>${["Basic infected","Fast pursuer","Heavy infected","Ranged spitter","Explosive infected","Unpredictable ghost","Armored target","Toxic alchemist","Freezing caster","Weapon disruptor","Shadow attacker","Weakening corruptor","Fast crawler","Life-stealing attacker","Elite guardian"][i]}</small></div>`).join("")}</div><h2>BOSSES</h2><p>${bossNames.join(" • ")}</p>${button("BACK","home()")}`);
+}
+function storyStart(){scene=0;showScene()}
+function showScene(){
+  const city=["DAY ZERO — The infection spread faster than anyone predicted.","THE OUTBREAK — The city fell. The military vanished.","DAY 47 — Your radio crackles: Six mutated creatures control the infected.","THE LAST SIGNAL — Find the source. Survive."];
+  const forest=["AFTER THE CITY — A second signal appears beyond the ruins.","INFECTED FOREST — Something in the woods is calling the infected.","THE TREES MOVE — The infection has changed out here.","THE LAST SIGNAL — Follow it deeper."];
+  const lines=map?forest:city;
+  menu(`<div style="height:120px;border:1px solid #53695d;background:linear-gradient(#253a47,#6d5b43);position:relative;overflow:hidden"><div style="position:absolute;left:${20+scene*18}%;top:35%;font-size:42px;color:#8dffad">◉</div><div style="position:absolute;bottom:0;left:0;width:100%;height:48%;background:#17221d"></div></div><h2>${lines[scene]}</h2>${button(scene===3?"BEGIN":"NEXT","advanceScene()")}${button("SKIP","startGame(false)")}`);
+}
+function advanceScene(){scene++;if(scene>=4)startGame(false);else showScene()}
+function pauseGame(){if(mode!=="play")return;saveGame();menu(`<h1>PAUSED</h1>${button("RESUME","hideMenu()")}${button("SETTINGS","settingsMenuInRun()")}${button("LOBBY","home()")}`)}
+function settingsMenuInRun(){menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label>${button("BACK","pauseGame()")}`)}
 function newWeapon(i){return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0}}
-function startGame(){
-  audioReady();sfx("start");
+function startGame(tut=false){
+  audioReady();sfx("start");tutorial=!!tut;
   p={x:0,y:0,hp:100,max:100,immune:0,speed:105,angle:0};
-  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];wave=1;waveTime=60;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;
-  slots=[newWeapon(0),null,null,null,null];
-  mode="play";$("hud").hidden=false;introWave();
+  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;
+  slots=[newWeapon(0),tutorial?newWeapon(1):null,null,null,null];orb1=null;orb2=null;orbCD1=orbCD2=0;
+  mode="play";$("hud").hidden=false;if(tutorial){hideMenu();notice("MOVE WITH THE LEFT JOYSTICK");for(let i=0;i<4;i++)spawnEnemy(0,120+i*45,40+i*25)}else introWave();
 }
+function saveGame(){if(!p||mode!=="play"||tutorial)return;try{localStorage.tlsRun17=JSON.stringify({map,p,enemies,xpDrops,loot,wave,waveTime,kills,level,xp,xpNeed,bosses,slots,dashCD,fusedCount,orb1,orb2,runTime,arena})}catch{}}
+function resumeGame(){try{let q=JSON.parse(localStorage.tlsRun17);map=q.map||0;p=q.p;enemies=q.enemies||[];bullets=[];particles=[];xpDrops=q.xpDrops||[];loot=q.loot||[];wave=q.wave||1;waveTime=q.waveTime||45;kills=q.kills||0;level=q.level||1;xp=q.xp||0;xpNeed=q.xpNeed||30;bosses=q.bosses||0;slots=q.slots||[newWeapon(0),null,null,null,null];dashCD=q.dashCD||0;fusedCount=q.fusedCount||0;orb1=q.orb1||null;orb2=q.orb2||null;runTime=q.runTime||0;arena=q.arena||null;if(arena&&arena.map!==undefined)map=arena.map;tutorial=false;mode="play";$("hud").hidden=false;hideMenu()}catch{home()}}
 function slotLimit(){return wave>=10?5:wave>=7?4:wave>=4?3:wave>=2?2:1}
 function introWave(){
   sfx("wave");notice(`WAVE ${wave}`);
@@ -251,15 +286,8 @@ function buildingRects(cx,cy){
   return a;
 }
 function nearbyObstacles(x,y){
-  let out=[];let ci=Math.floor(x/320),cj=Math.floor(y/320);
-  for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++){
-    out.push(...buildingRects(i,j));
-    let bx=i*320,by=j*320;
-    let n=hash(i,j,11);
-    if(n>.25)out.push([bx+260,by+230,26,14]);
-    if(n>.55)out.push([bx+50,by+220,18,10]);
-    if(n>.72)out.push([bx+72,by+228,12,28]);
-  }
+  let out=[];let step=map?180:320,ci=Math.floor(x/step),cj=Math.floor(y/step);
+  for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++){let bx=i*step,by=j*step,n=hash(i,j,11);if(!map){out.push(...buildingRects(i,j));if(n>.25)out.push([bx+260,by+230,26,14]);if(n>.55)out.push([bx+50,by+220,18,10]);if(n>.72)out.push([bx+72,by+228,12,28])}else{if(n<.58)out.push([bx+65,by+55,18,38]);if(n>.72)out.push([bx+108,by+92,48,34]);if(n>.88)out.push([bx+30,by+122,55,12])}}
   return out;
 }
 function blockedAt(x,y,r=8){
@@ -304,10 +332,19 @@ function spawnEnemy(t=(wave-1)%mobNames.length,x=null,y=null){
   if(Math.random()<.25)sfx("zombie");
 }
 function spawnBoss(){
-  let bi=(wave/3-1)%6,a=rnd(0,TAU),r=260;
-  let hp=700+bi*320+wave*60;
+  let bi=(wave/3-1)%6,a=rnd(0,TAU);
+  let radius=Math.max(250,Math.min(390,Math.min(innerWidth,innerHeight)*0.78));
+  arena={x:p.x,y:p.y,r:radius,pulse:0,phase:1,map};
+  let r=radius*.62,hp=700+bi*320+wave*60;
+  enemies=enemies.filter(e=>e.boss);
   enemies.push({x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r,t:bi,hp,max:hp,speed:36+bi*3,cd:1.2,boss:true,bi,slow:0,poison:0,phase:1,lastx:0,lasty:0,stuck:0});
-  sfx("boss");shake=10;
+  notice(bossNames[bi]+" — ARENA LOCKED");
+  sfx("boss");shake=12;
+}
+function confineToArena(o,pad=10){
+  if(!arena)return;
+  let dx=o.x-arena.x,dy=o.y-arena.y,d=Math.hypot(dx,dy),limit=arena.r-pad;
+  if(d>limit){let k=limit/(d||1);o.x=arena.x+dx*k;o.y=arena.y+dy*k}
 }
 
 function damagePlayer(n){
@@ -322,12 +359,12 @@ function hitEnemy(e,d,kind){
   e.hp-=d; particlesBurst(e.x,e.y,crit?"#ffe56a":"#a55c4e",crit?9:4);sfx(crit?"crit":"hit");
   if(e.boss){
     let frac=e.hp/e.max,newPhase=frac<.3?3:frac<.7?2:1;
-    if(newPhase>e.phase){e.phase=newPhase;e.speed*=1.15;sfx("phase");notice(`PHASE ${newPhase}`);shake=9}
+    if(newPhase>e.phase){e.phase=newPhase;e.speed*=1.15;if(arena){arena.phase=newPhase;arena.pulse=1.3}sfx("phase");notice(`PHASE ${newPhase}`);shake=9}
   }
   if(e.hp<=0){
     kills++;sfx(e.boss?"explode":"death");particlesBurst(e.x,e.y,e.boss?"#ff9b55":"#8f4c43",e.boss?35:10);
     xpDrops.push({x:e.x,y:e.y,v:e.boss?80:5});
-    if(e.boss){bosses++;loot.push({x:e.x,y:e.y,type:"crate"});rewardScreen()}
+    if(e.boss){bosses++;arena=null;loot.push({x:e.x,y:e.y,type:"crate"});rewardScreen()}
     else if(Math.random()<.03)loot.push({x:e.x,y:e.y,type:"med"});
   }
 }
@@ -369,47 +406,92 @@ function takeReward(i){
 }
 function nextWave(){
   if(wave>=18&&bosses>=6){gameOver(true);return}
-  wave++;waveTime=60;spawnClock=0;enemies=enemies.filter(e=>e.hp>0&&!e.boss);introWave();
+  wave++;waveTime=45;spawnClock=0;enemies=enemies.filter(e=>e.hp>0&&!e.boss);if(wave===4&&!orb1){chooseOrb(false);return}if(wave===10&&!orb2){chooseOrb(true);return}introWave();
 }
 function gameOver(win){
-  mode="end";paused=true;sfx(win?"victory":"gameover");
+  mode="end";paused=true;arena=null;try{delete localStorage.tlsRun17}catch{}sfx(win?"victory":"gameover");
   menu(`<h1>${win?"VICTORY":"YOU DIED"}</h1><p>Wave ${wave} • ${kills} kills • ${bosses} bosses</p>${button("PLAY AGAIN","startGame()")}${button("LOBBY","home()")}`);
 }
 
+function weaponMini(i){
+  let g=weapons[i];
+  return `<div style="height:20px;display:flex;align-items:center;justify-content:center">
+    <span style="display:inline-block;width:30px;height:6px;background:#aebdb5;border:2px solid #26352e;border-radius:2px;position:relative">
+      <i style="position:absolute;left:8px;top:4px;width:6px;height:7px;background:#55665d;display:block"></i>
+    </span>
+  </div><b>${g.n}</b>`;
+}
 function fuseMenu(){
   if(mode!=="play")return;
-  let html=`<h1>FUSION LAB ${fusedCount}/3</h1>`;
-  recipes.forEach((r,i)=>{
-    let a=slots.findIndex(w=>w&&w.i===r[0]),b=slots.findIndex(w=>w&&w.i===r[1]);
-    html+=`<div class="option">${a>=0?"✓":"○"} ${weapons[r[0]].n} + ${b>=0?"✓":"○"} ${weapons[r[1]].n} → <b>${r[2]}</b>${a>=0&&b>=0&&fusedCount<3?button("FUSE",`doFuse(${i})`):""}</div>`;
-  });
-  menu(html+button("RETURN","hideMenu()"));
+  let cards=recipes.map((r,i)=>{
+    let ai=slots.findIndex(w=>w&&w.i===r[0]),bi=slots.findIndex(w=>w&&w.i===r[1]);
+    let haveA=ai>=0,haveB=bi>=0,ready=haveA&&haveB&&fusedCount<3;
+    let g=weapons[13+i];
+    return `<div class="fusionCard ${ready?"ready":"locked"}">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <small>RECIPE ${i+1}</small><small>${ready?"READY":"NEEDS "+(!haveA&&!haveB?"2 WEAPONS":"1 WEAPON")}</small>
+      </div>
+      <div class="fusionRecipe">
+        <div class="fusionPart ${haveA?"owned":"missing"}">${weaponMini(r[0])}<small>${haveA?"✓ OWNED":"○ MISSING"}</small></div>
+        <div class="fusionMark">+</div>
+        <div class="fusionPart ${haveB?"owned":"missing"}">${weaponMini(r[1])}<small>${haveB?"✓ OWNED":"○ MISSING"}</small></div>
+      </div>
+      <div class="fusionResult">
+        <small>FUSES INTO</small><br><b>${r[2]}</b>
+        <div class="fusionStats">
+          <div class="fusionStat"><small>DMG</small><strong>${g.d}</strong></div>
+          <div class="fusionStat"><small>RATE</small><strong>${g.r}/s</strong></div>
+          <div class="fusionStat"><small>RANGE</small><strong>${g.range}</strong></div>
+        </div>
+      </div>
+      ${ready?`<button class="fuseReady" onclick="doFuse(${i})">⚡ FUSE ${r[2].toUpperCase()}</button>`:""}
+    </div>`;
+  }).join("");
+  menu(`<div class="fusionHead"><div><h1 style="margin:0;text-align:left">FUSION LAB</h1><div class="fusionHint">Combine two owned weapons. Fusion is permanent and frees one slot.</div></div><div class="fusionCount">${fusedCount} / 3 FUSED</div></div>
+    <div class="fusionGrid">${cards}</div>
+    ${fusedCount>=3?'<p style="color:#e3ba5c">Maximum of 3 fused weapons equipped.</p>':""}
+    ${button("RETURN TO FIGHT","hideMenu()")}`);
 }
 function doFuse(i){
   let r=recipes[i],a=slots.findIndex(w=>w&&w.i===r[0]),b=slots.findIndex(w=>w&&w.i===r[1]);
   if(a<0||b<0||fusedCount>=3)return;
-  slots[a]=newWeapon(13+i);slots[b]=null;fusedCount++;sfx("fuse");
-  menu(`<h1>FUSION COMPLETE</h1><h2>${r[2]}</h2><p>One weapon slot has been freed.</p>${button("CONTINUE","hideMenu()")}`);
+  slots[a]=newWeapon(13+i);slots[b]=null;fusedCount++;sfx("fuse");shake=8;
+  let g=weapons[13+i];
+  menu(`<div class="fusionBurst">⚡</div><h1 style="color:#f2cc67">FUSION COMPLETE</h1>
+    <h2>${r[2]}</h2>
+    <p>${weapons[r[0]].n} + ${weapons[r[1]].n}</p>
+    <div class="fusionStats" style="max-width:320px;margin:12px auto">
+      <div class="fusionStat"><small>DMG</small><strong>${g.d}</strong></div>
+      <div class="fusionStat"><small>RATE</small><strong>${g.r}/s</strong></div>
+      <div class="fusionStat"><small>RANGE</small><strong>${g.range}</strong></div>
+    </div>
+    <p><b>One weapon slot has been freed.</b></p>
+    ${button("CONTINUE","hideMenu()")}`);
 }
 
 function dash(){
   if(!p||dashCD>0)return;
   let a=p.moveAngle??p.angle,nx=p.x+Math.cos(a)*75,ny=p.y+Math.sin(a)*75;
-  if(!blockedAt(nx,ny,10)){p.x=nx;p.y=ny}
+  if(!blockedAt(nx,ny,10)){p.x=nx;p.y=ny;confineToArena(p,12)}
   p.immune=.5;dashCD=6;shake=3;sfx("dash");
 }
 
+function orbAttack(which,dt){let name=which===1?orb1:orb2;if(!name)return;if(which===1)orbCD1-=dt;else orbCD2-=dt;let cd=which===1?orbCD1:orbCD2;if(cd>0)return;let target=enemies.filter(e=>e.hp>0).sort((a,b)=>d2(p,a)-d2(p,b))[0];if(!target)return;let kind=name.toLowerCase(),dmg=name==="Fire"?18:name==="Frost"?14:name==="Lightning"?22:16;hitEnemy(target,dmg,kind==="lightning"?"shock":kind);particlesBurst(target.x,target.y,name==="Fire"?"#ff8738":name==="Frost"?"#7edfff":name==="Lightning"?"#85cfff":"#9bd84b",8);sfx(name==="Lightning"?"tesla":"laser");if(which===1)orbCD1=.9;else orbCD2=1.15}
+function chooseOrb(second=false){menu(`<h1>${second?"SECOND ":""}ORB UNLOCKED</h1><p>Automatic elemental attack.</p>${["Fire","Frost","Lightning","Poison"].map(n=>button(n,`setOrb('${n}',${second})`)).join("")}`)}
+function setOrb(n,second){if(second)orb2=n;else orb1=n;sfx("loot");hideMenu()}
+let autoSaveClock=0;
 function update(dt){
-  if(!p)return;runTime+=dt;noticeT=Math.max(0,noticeT-dt);if(noticeT<=0)$("notice").textContent="";
-  p.immune=Math.max(0,p.immune-dt);dashCD=Math.max(0,dashCD-dt);shake=Math.max(0,shake-dt*25);
+  if(!p)return;runTime+=dt;autoSaveClock+=dt;if(autoSaveClock>12){autoSaveClock=0;saveGame()}noticeT=Math.max(0,noticeT-dt);if(noticeT<=0)$("notice").textContent="";
+  p.immune=Math.max(0,p.immune-dt);dashCD=Math.max(0,dashCD-dt);shake=Math.max(0,shake-dt*25);if(arena)arena.pulse=Math.max(0,(arena.pulse||0)-dt);
   if(!bossAlive()){waveTime-=dt;spawnClock-=dt;if(spawnClock<=0&&waveTime>0){spawnClock=Math.max(.18,1.25-wave*.045);spawnEnemy()}}
-  if(waveTime<=0&&!bossAlive()&&enemies.filter(e=>e.hp>0).length===0){nextWave();return}
+  if(tutorial&&runTime>12&&enemies.filter(e=>e.hp>0).length===0){tutorial=false;menu(`<h1>TRAINING COMPLETE</h1><p>You can move, auto-fire, dodge obstacles and survive.</p>${button("START CAMPAIGN","map=0;startGame(false)")}${button("LOBBY","home()")}`);return}
+  if(!tutorial&&waveTime<=0&&!bossAlive()&&enemies.filter(e=>e.hp>0).length===0){nextWave();return}
   if(stick){
     let sp=p.speed,dx=stick.dx,dy=stick.dy;
     let ox=p.x,oy=p.y;p.x+=dx*sp*dt;p.y+=dy*sp*dt;resolveCollision(p,10);
-    if(Math.hypot(p.x-ox,p.y-oy)>0.2)p.moveAngle=Math.atan2(dy,dx);
+    confineToArena(p,12);if(Math.hypot(p.x-ox,p.y-oy)>0.2)p.moveAngle=Math.atan2(dy,dx);
   }
-  autoFire(dt);
+  autoFire(dt);orbAttack(1,dt);orbAttack(2,dt);
   for(const b of bullets){
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
     if(blockedAt(b.x,b.y,2)){b.life=0;particlesBurst(b.x,b.y,"#b7a98c",3);sfx("hit");continue}
@@ -429,7 +511,7 @@ function update(dt){
     e.cd-=dt;e.slow=Math.max(0,e.slow-dt);
     if(e.poison>0){e.poison-=dt;e.hp-=4*dt}
     let v=steer(e,p),mul=e.slow>0?.6:1;
-    e.x+=v.x*mul*dt;e.y+=v.y*mul*dt;resolveCollision(e,e.boss?20:9);
+    e.x+=v.x*mul*dt;e.y+=v.y*mul*dt;resolveCollision(e,e.boss?20:9);if(e.boss)confineToArena(e,24);
     let moved=Math.hypot(e.x-e.lastx,e.y-e.lasty);e.stuck=moved<1?e.stuck+dt:0;
     if(e.stuck>.5){e.x+=rnd(-1,1)*20*dt;e.y+=rnd(-1,1)*20*dt;e.stuck=0}
     e.lastx=e.x;e.lasty=e.y;
@@ -496,6 +578,7 @@ function drawCar(x,y,n){
   ctx.fillStyle="#1118";ctx.fillRect(x+3,y+5,27,13);ctx.fillStyle=col;ctx.fillRect(x,y,28,12);ctx.fillStyle="#1c292d";ctx.fillRect(x+6,y-4,14,6);
   ctx.fillStyle="#9fb3b1";ctx.fillRect(x+8,y-3,5,4);ctx.fillStyle="#151919";ctx.fillRect(x+3,y+10,5,4);ctx.fillRect(x+21,y+10,5,4);
 }
+function drawForest(camX,camY,z){const step=180,minI=Math.floor((camX-innerWidth/2)/step)-1,maxI=Math.floor((camX+innerWidth/2)/step)+1,minJ=Math.floor((camY-innerHeight/2)/step)-1,maxJ=Math.floor((camY+innerHeight/2)/step)+1;for(let i=minI;i<=maxI;i++)for(let j=minJ;j<=maxJ;j++){let bx=i*step,by=j*step,n=hash(i,j,11);ctx.fillStyle=pick(["#263c2b","#2d442f","#314a31"],n);ctx.fillRect(bx,by,step,step);ctx.fillStyle="#40583a";for(let k=0;k<12;k++){let x=bx+hash(i+k,j,2)*step,y=by+hash(i,j+k,3)*step;ctx.fillRect(x,y,2,7)}if(n<.58){ctx.fillStyle="#5e4934";ctx.fillRect(bx+70,by+62,8,31);ctx.fillStyle="#173020";ctx.fillRect(bx+56,by+44,39,27);ctx.fillStyle="#355d38";ctx.fillRect(bx+61,by+39,28,17)}if(n>.72){ctx.fillStyle="#5b5548";ctx.fillRect(bx+108,by+92,48,34);ctx.fillStyle="#736c55";ctx.fillRect(bx+112,by+96,40,8);ctx.fillStyle="#26362d";ctx.fillRect(bx+124,by+107,12,19)}if(n>.88){ctx.fillStyle="#504737";ctx.fillRect(bx+30,by+122,55,12);ctx.fillStyle="#796547";for(let q=0;q<5;q++)ctx.fillRect(bx+35+q*10,by+118,6,5)}if(n<.22){ctx.fillStyle="#829050";for(let q=0;q<8;q++)ctx.fillRect(bx+20+q*12,by+145+(q%3)*4,4,4)}}}
 function drawActor(e,player=false){
   let boss=!player&&e.boss,scale=boss?2.2:1,bob=Math.sin(runTime*8+(e.x||0)*.03)*1.3;
   ctx.save();ctx.translate(e.x,e.y-bob);ctx.scale(scale,scale);
@@ -514,16 +597,34 @@ function drawActor(e,player=false){
 function drawWeaponLines(){
   slots.forEach(w=>{if(!w)return;ctx.save();ctx.translate(p.x,p.y-2);ctx.rotate(w.angle||0);ctx.fillStyle="#bac7bf";ctx.fillRect(6,-2,18,4);ctx.fillStyle="#26332d";ctx.fillRect(10,2,5,5);ctx.restore()})
 }
+
+function drawCurrentMap(){
+  if(map===1) drawForest(p.x,p.y,1);
+  else drawCity(p.x,p.y,1);
+}
 function draw(){
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle="#17221c";ctx.fillRect(0,0,innerWidth,innerHeight);
   if(!p)return;
   let sx=SETTINGS.shake?rnd(-shake,shake):0,sy=SETTINGS.shake?rnd(-shake,shake):0;
   ctx.save();ctx.translate(innerWidth/2-p.x+sx,innerHeight/2-p.y+sy);
-  drawCity(p.x,p.y,1);
+  drawCurrentMap();
+  if(arena){
+    let pulse=.5+.5*Math.sin(runTime*(4+(arena.phase||1)*1.5));
+    ctx.save();
+    ctx.fillStyle=`rgba(135,0,0,${.055+.025*pulse})`;
+    ctx.beginPath();ctx.rect(p.x-innerWidth,p.y-innerHeight,innerWidth*2,innerHeight*2);
+    ctx.arc(arena.x,arena.y,arena.r,0,TAU,true);ctx.fill("evenodd");
+    ctx.shadowColor="#ff3c2f";ctx.shadowBlur=12+10*pulse+(arena.pulse||0)*18;
+    ctx.strokeStyle=`rgba(255,66,48,${.68+.25*pulse})`;ctx.lineWidth=4+(arena.phase||1);
+    ctx.beginPath();ctx.arc(arena.x,arena.y,arena.r,0,TAU);ctx.stroke();
+    ctx.strokeStyle=`rgba(255,150,110,${.18+.18*pulse})`;ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(arena.x,arena.y,arena.r-8,0,TAU);ctx.stroke();
+    ctx.restore();
+  }
   for(const x of xpDrops){ctx.fillStyle=x.v>20?"#c78aff":"#6fdfff";ctx.beginPath();ctx.moveTo(x.x,x.y-5);ctx.lineTo(x.x+4,x.y);ctx.lineTo(x.x,x.y+5);ctx.lineTo(x.x-4,x.y);ctx.fill()}
   for(const l of loot){ctx.fillStyle=l.type==="med"?"#d9e7df":"#c7a75d";ctx.fillRect(l.x-7,l.y-7,14,14);ctx.fillStyle="#fff";ctx.fillRect(l.x-2,l.y-5,4,10);ctx.fillRect(l.x-5,l.y-2,10,4)}
   for(const e of enemies)drawActor(e,false);
-  drawActor(p,true);drawWeaponLines();
+  drawActor(p,true);drawWeaponLines();if(orb1){ctx.fillStyle=orb1==="Fire"?"#ff8738":orb1==="Frost"?"#7edfff":orb1==="Lightning"?"#85cfff":"#9bd84b";ctx.beginPath();ctx.arc(p.x+Math.cos(runTime*3)*28,p.y+Math.sin(runTime*3)*28,5,0,TAU);ctx.fill()}if(orb2){ctx.fillStyle=orb2==="Fire"?"#ff8738":orb2==="Frost"?"#7edfff":orb2==="Lightning"?"#85cfff":"#9bd84b";ctx.beginPath();ctx.arc(p.x+Math.cos(runTime*2.3+Math.PI)*34,p.y+Math.sin(runTime*2.3+Math.PI)*34,5,0,TAU);ctx.fill()}
   for(const b of bullets){ctx.fillStyle=b.enemy?"#ff6859":b.k==="ice"?"#7edfff":b.k==="poison"?"#9bd84b":b.k==="fire"?"#ff8738":b.k==="shock"?"#6fd8ff":"#ffe29d";ctx.beginPath();ctx.arc(b.x,b.y,b.k==="blast"?5:2,0,TAU);ctx.fill()}
   for(const f of particles){ctx.globalAlpha=clamp(f.life*2,0,1);ctx.fillStyle=f.color;ctx.fillRect(f.x,f.y,f.size,f.size)}ctx.globalAlpha=1;
   ctx.restore();
@@ -539,7 +640,7 @@ function updateHUD(){
   $("hp").style.width=clamp(p.hp/p.max*100,0,100)+"%";$("hpt").textContent=Math.ceil(p.hp)+" / "+p.max;
   $("xp").style.width=clamp(xp/xpNeed*100,0,100)+"%";
   $("status").textContent=`LV ${level} • ${xp}/${xpNeed} XP`;
-  $("wave").innerHTML=`WAVE ${String(wave).padStart(2,"0")} / 18<small>${bossAlive()?"BOSS FIGHT":Math.max(0,Math.ceil(waveTime))+" SEC"}</small>`;
+  $("wave").innerHTML=`WAVE ${String(wave).padStart(2,"0")} / 18<small>${arena?"ARENA LOCKED":bossAlive()?"BOSS FIGHT":Math.max(0,Math.ceil(waveTime))+" SEC"}</small>`;
   $("stats").innerHTML=`<div>KILLS <b>${kills}</b></div><div>BOSSES <b>${bosses}/6</b></div>`;
   let b=enemies.find(e=>e.boss&&e.hp>0);$("boss").innerHTML=b?`${bossNames[b.bi]} — ${Math.ceil(b.hp)} HP<div class="bar"><i style="width:${b.hp/b.max*100}%"></i></div>`:"";
   for(let i=0;i<5;i++){
@@ -554,6 +655,7 @@ function pointerPos(e){return {x:e.clientX,y:e.clientY}}
 c.addEventListener("pointerdown",e=>{if(paused)return;let q=pointerPos(e);if(q.x>innerWidth*.55)return;stick={id:e.pointerId,x:q.x,y:q.y,dx:0,dy:0};c.setPointerCapture(e.pointerId)});
 c.addEventListener("pointermove",e=>{if(!stick||stick.id!==e.pointerId)return;let q=pointerPos(e),dx=q.x-stick.x,dy=q.y-stick.y,d=Math.max(40,Math.hypot(dx,dy));stick.dx=dx/d;stick.dy=dy/d});
 c.addEventListener("pointerup",e=>{if(stick?.id===e.pointerId)stick=null});c.addEventListener("pointercancel",e=>{if(stick?.id===e.pointerId)stick=null});
+$("pauseBtn").onclick=()=>{audioReady();pauseGame()};
 $("dashBtn").onclick=()=>{audioReady();dash()};
 $("fuseBtn").onclick=()=>{audioReady();fuseMenu()};
 for(let i=0;i<5;i++)$("g"+i).onclick=()=>sfx("tap");
