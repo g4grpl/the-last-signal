@@ -224,7 +224,7 @@ function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
   mode="home";paused=true;arena=null;$("hud").hidden=true;
   let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — BUGFIX BUILD 3</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
+  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — BUGFIX BUILD 5</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
   menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
@@ -232,17 +232,37 @@ function settingsMenu(){
 function bestiary(){
   menu(`<h1>BESTIARY</h1><div class="grid">${mobNames.map((n,i)=>`<div class="option"><b style="color:${mobColors[i]}">${n}</b><br><small>${["Basic infected","Fast pursuer","Heavy infected","Ranged spitter","Explosive infected","Unpredictable ghost","Armored target","Toxic alchemist","Freezing caster","Weapon disruptor","Shadow attacker","Weakening corruptor","Fast crawler","Life-stealing attacker","Elite guardian"][i]}</small></div>`).join("")}</div><h2>BOSSES</h2><p>${bossNames.join(" • ")}</p>${button("BACK","home()")}`);
 }
+
+
 function storyStart(){scene=0;showScene()}
+function skipStory(){startGame(false)}
+function continueStory(){scene++;if(scene>=4)startGame(false);else showScene()}
 function showScene(){
-  const city=["DAY ZERO — The infection spread faster than anyone predicted.","THE OUTBREAK — The city fell. The military vanished.","DAY 47 — Your radio crackles: Six mutated creatures control the infected.","THE LAST SIGNAL — Find the source. Survive."];
-  const forest=["AFTER THE CITY — A second signal appears beyond the ruins.","INFECTED FOREST — Something in the woods is calling the infected.","THE TREES MOVE — The infection has changed out here.","THE LAST SIGNAL — Follow it deeper."];
-  const lines=map?forest:city;
-  menu(`<div style="height:120px;border:1px solid #53695d;background:linear-gradient(#253a47,#6d5b43);position:relative;overflow:hidden"><div style="position:absolute;left:${20+scene*18}%;top:35%;font-size:42px;color:#8dffad">◉</div><div style="position:absolute;bottom:0;left:0;width:100%;height:48%;background:#17221d"></div></div><h2>${lines[scene]}</h2>${button(scene===3?"BEGIN":"NEXT","advanceScene()")}${button("SKIP","startGame(false)")}`);
+  const city=[
+    "DAY ZERO — The infection spread faster than anyone predicted.",
+    "THE OUTBREAK — The city fell. The military vanished.",
+    "DAY 47 — Your radio crackles: Six mutated creatures control the infected.",
+    "THE LAST SIGNAL — Find the source. Survive."
+  ];
+  const forest=[
+    "AFTER THE CITY — A second signal appears beyond the ruins.",
+    "INFECTED FOREST — Something in the woods is calling the infected.",
+    "THE TREES MOVE — The infection has changed out here.",
+    "THE LAST SIGNAL — Follow it deeper."
+  ];
+  const lines=map===1?forest:city;
+
+  menu(`
+    <div style="height:120px;border:1px solid #53695d;background:linear-gradient(#253a47,#6d5b43);position:relative;overflow:hidden">
+      <div style="position:absolute;left:${20+scene*18}%;top:35%;font-size:42px;color:#8dffad">◉</div>
+      <div style="position:absolute;bottom:0;left:0;width:100%;height:48%;background:#17221d"></div>
+    </div>
+    <h2>${lines[scene]}</h2>
+    ${button(scene===3?"BEGIN":"NEXT","continueStory()")}
+    ${button("SKIP","skipStory()")}
+    ${button("LOBBY","home()")}
+  `);
 }
-function advanceScene(){scene++;if(scene>=4)startGame(false);else showScene()}
-function pauseGame(){if(mode!=="play")return;saveGame();menu(`<h1>PAUSED</h1>${button("RESUME","hideMenu()")}${button("SETTINGS","settingsMenuInRun()")}${button("LOBBY","home()")}`)}
-function settingsMenuInRun(){menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label>${button("BACK","pauseGame()")}`)}
-function newWeapon(i){return {i,ammo:weapons[i].m,cd:0,reload:0,angle:0,proj:1}}
 function startGame(tut=false){
   audioReady();sfx("start");tutorial=!!tut;
   p={x:0,y:0,hp:100,max:100,immune:0,speed:105,angle:0};
