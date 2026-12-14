@@ -216,7 +216,7 @@ const bossNames=["Crusher","Plague King","Phantom","Frost Titan","Reaper","Overl
 const mobColors=["#79905a","#a4b75c","#647342","#9bb954","#d87b48","#aaa5c4","#758589","#8fca39","#72cbe8","#d9bb52","#72509d","#bc6faf","#aa9a80","#aa495b","#6594aa"];
 
 let mode="home",paused=true,p=null,enemies=[],bullets=[],particles=[],xpDrops=[],loot=[],wave=1,waveTime=45,spawnClock=0,kills=0,level=1,xp=0,xpNeed=30,bosses=0,noticeT=0,shake=0,slots=[],dashCD=0,fusedCount=0,last=0,runTime=0;
-let stick=null,map=0,tutorial=false,scene=0,arena=null,pendingLevels=0;
+let stick=null,map=0,tutorial=false,scene=0,arena=null,pendingLevels=0,spawnSide=0;
 
 function menu(html){paused=true;$("menu").style.display="flex";$("panel").innerHTML=html;sfx("tap")}
 function hideMenu(){paused=false;$("menu").style.display="none";last=performance.now()}
@@ -224,7 +224,7 @@ function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
   mode="home";paused=true;arena=null;$("hud").hidden=true;
   let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — PLAYABLE FIX 3</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
+  menu(`<h1>THE LAST SIGNAL</h1><div style="font-size:28px;font-weight:900;color:#7cff8a;margin:10px 0">CLEAN BUILD ✅</div><h2>V1.7 — CLEAN BUILD</h2><p>18 timed waves • 6 bosses • waves start immediately • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
   menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
@@ -237,6 +237,40 @@ function bestiary(){
 function storyStart(){scene=0;showScene()}
 function skipStory(){startGame(false)}
 function continueStory(){scene++;if(scene>=4)startGame(false);else showScene()}
+
+function storyVisual(scene,isForest){
+  if(isForest){
+    const moon=scene>=2;
+    return `
+      <div style="height:150px;border:2px solid #42584a;background:${moon?"#14201a":"#263a2c"};position:relative;overflow:hidden;image-rendering:pixelated">
+        <div style="position:absolute;inset:0;background:linear-gradient(${moon?"#13201a":"#354d38"},${moon?"#1d2d22":"#50633e"})"></div>
+        ${moon?'<div style="position:absolute;right:24px;top:16px;width:30px;height:30px;background:#d9deb2;box-shadow:6px 0 #14201a"></div>':''}
+        <div style="position:absolute;bottom:0;left:0;width:100%;height:48px;background:#172a1d"></div>
+        <div style="position:absolute;left:12px;bottom:34px;width:13px;height:58px;background:#4c3a28"></div>
+        <div style="position:absolute;left:0;bottom:74px;width:42px;height:34px;background:#275031"></div>
+        <div style="position:absolute;left:28px;bottom:62px;width:54px;height:40px;background:#315f38"></div>
+        <div style="position:absolute;right:20px;bottom:32px;width:10px;height:65px;background:#493825"></div>
+        <div style="position:absolute;right:0;bottom:82px;width:55px;height:35px;background:#264a2e"></div>
+        ${scene===1?'<div style="position:absolute;left:46%;bottom:42px;width:50px;height:8px;background:#796348"></div><div style="position:absolute;left:48%;bottom:50px;width:8px;height:20px;background:#574230"></div>':''}
+        ${scene>=2?'<div style="position:absolute;left:52%;bottom:44px;width:12px;height:22px;background:#778b57"></div><div style="position:absolute;left:54%;bottom:62px;width:9px;height:9px;background:#93a96a"></div><div style="position:absolute;left:55%;bottom:65px;width:2px;height:2px;background:#ff5b49"></div>':''}
+        ${scene===3?'<div style="position:absolute;left:14%;top:22px;width:4px;height:4px;background:#74ff9b;box-shadow:8px 2px #74ff9b,16px -1px #74ff9b,24px 3px #74ff9b"></div>':''}
+      </div>`;
+  }
+
+  return `
+    <div style="height:150px;border:2px solid #4c5a58;background:#233038;position:relative;overflow:hidden;image-rendering:pixelated">
+      <div style="position:absolute;inset:0;background:linear-gradient(#263c49,#6f5c46)"></div>
+      <div style="position:absolute;bottom:0;left:0;width:100%;height:48px;background:#1b2525"></div>
+      <div style="position:absolute;bottom:46px;left:8px;width:62px;height:70px;background:#3e4948"></div>
+      <div style="position:absolute;bottom:46px;left:78px;width:48px;height:92px;background:#4a4a45"></div>
+      <div style="position:absolute;bottom:46px;right:12px;width:72px;height:78px;background:#3c4d4a"></div>
+      <div style="position:absolute;bottom:46px;left:18px;width:7px;height:7px;background:#d4bc72;box-shadow:16px 0 #1d2827,32px 0 #d4bc72,0 16px #1d2827,16px 16px #d4bc72,32px 16px #1d2827"></div>
+      <div style="position:absolute;bottom:46px;left:88px;width:7px;height:7px;background:#d4bc72;box-shadow:15px 0 #1d2827,0 17px #d4bc72,15px 17px #1d2827,0 34px #1d2827,15px 34px #d4bc72"></div>
+      ${scene>=1?'<div style="position:absolute;left:38%;bottom:15px;width:58px;height:8px;background:#62635c;transform:rotate(-7deg)"></div><div style="position:absolute;left:41%;bottom:20px;width:25px;height:11px;background:#7c463d"></div>':''}
+      ${scene>=2?'<div style="position:absolute;right:24%;top:22px;width:5px;height:5px;background:#72ff9e;box-shadow:9px 2px #72ff9e,18px -1px #72ff9e,27px 3px #72ff9e"></div>':''}
+      ${scene===3?'<div style="position:absolute;left:49%;bottom:48px;width:10px;height:23px;background:#426d8d"></div><div style="position:absolute;left:49%;bottom:70px;width:10px;height:9px;background:#d4b58e"></div><div style="position:absolute;left:53%;bottom:60px;width:22px;height:4px;background:#aebdb5"></div>':''}
+    </div>`;
+}
 function showScene(){
   const city=[
     "DAY ZERO — The infection spread faster than anyone predicted.",
@@ -250,13 +284,10 @@ function showScene(){
     "THE TREES MOVE — The infection has changed out here.",
     "THE LAST SIGNAL — Follow it deeper."
   ];
-  const lines=map===1?forest:city;
-
+  const isForest=map===1;
+  const lines=isForest?forest:city;
   menu(`
-    <div style="height:120px;border:1px solid #53695d;background:linear-gradient(#253a47,#6d5b43);position:relative;overflow:hidden">
-      <div style="position:absolute;left:${20+scene*18}%;top:35%;font-size:42px;color:#8dffad">◉</div>
-      <div style="position:absolute;bottom:0;left:0;width:100%;height:48%;background:#17221d"></div>
-    </div>
+    ${storyVisual(scene,isForest)}
     <h2>${lines[scene]}</h2>
     ${button(scene===3?"BEGIN":"NEXT","continueStory()")}
     ${button("SKIP","skipStory()")}
@@ -281,37 +312,19 @@ function slotLimit(){
 function startGame(tut=false){
   audioReady();sfx("start");tutorial=!!tut;
   p={x:0,y:0,hp:100,max:100,immune:0,speed:105,angle:0};
-  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;pendingLevels=0;
+  enemies=[];bullets=[];particles=[];xpDrops=[];loot=[];arena=null;wave=1;waveTime=45;spawnClock=0;kills=0;level=1;xp=0;xpNeed=30;bosses=0;runTime=0;dashCD=0;fusedCount=0;pendingLevels=0;spawnSide=0;
   slots=[newWeapon(0),tutorial?newWeapon(1):null,null,null,null];
   mode="play";$("hud").hidden=false;if(tutorial){hideMenu();notice("MOVE WITH THE LEFT JOYSTICK");for(let i=0;i<4;i++)spawnEnemy(0,120+i*45,40+i*25)}else introWave();
 }
 
 function introWave(){
-  if(mode!=="play")return;
-
-  // Boss waves get a short intro; normal waves begin immediately.
+  sfx("wave");
+  notice(`WAVE ${wave}`);
   if(wave%3===0){
-    const bi=(wave/3-1)%6;
-    menu(`<h1>WAVE ${wave}</h1>
-      <canvas id="portrait" width="160" height="115"></canvas>
-      <h2>${bossNames[bi]}</h2>
-      <p>Boss detected. Arena threat confirmed.</p>
-      ${button("FIGHT","beginWave()")}`);
-    requestAnimationFrame(()=>{
-      const pc=$("portrait");
-      if(!pc)return;
-      const old=ctx, oldCanvas=c;
-      // draw a simple boss portrait directly on portrait canvas
-      const pcx=pc.getContext("2d");
-      pcx.imageSmoothingEnabled=false;
-      pcx.fillStyle="#18211d";pcx.fillRect(0,0,160,115);
-      pcx.fillStyle="#7d443c";pcx.fillRect(52,36,56,48);
-      pcx.fillStyle="#a58a64";pcx.fillRect(62,18,36,30);
-      pcx.fillStyle="#ff5b49";pcx.fillRect(69,28,5,5);pcx.fillRect(87,28,5,5);
-      pcx.fillStyle="#252d2a";pcx.fillRect(47,84,66,10);
-    });
+    menu(`<h1>WAVE ${wave}</h1><canvas id="portrait" width="160" height="115"></canvas><h2>${bossNames[(wave/3-1)%6]}</h2><p>Boss detected. Arena threat confirmed.</p>${button("FIGHT","beginWave()")}`);
+    requestAnimationFrame(()=>drawBossPortrait&&drawBossPortrait());
   }else{
-    beginWave();
+    hideMenu();
   }
 }
 function beginWave(){
@@ -488,10 +501,17 @@ function clearLine(a,b){
 }
 
 
+
 function steer(e,target){
   let direct=Math.atan2(target.y-e.y,target.x-e.x),speed=e.speed;
 
-  // Reuse the current route briefly. This avoids expensive LOS scans every frame.
+  // Refresh a tiny personal strafe preference occasionally so hordes don't look identical.
+  if(!Number.isFinite(e.strafe)||!Number.isFinite(e.strafeUntil)||runTime>e.strafeUntil){
+    e.strafe=rnd(-1,1);
+    e.strafeUntil=runTime+rnd(1.1,2.6);
+  }
+  let bias=e.boss?0:e.strafe*.12;
+
   if(Number.isFinite(e.navAngle) && Number.isFinite(e.navUntil) && runTime<e.navUntil){
     let tx=e.x+Math.cos(e.navAngle)*42,ty=e.y+Math.sin(e.navAngle)*42;
     if(!blockedAt(tx,ty,e.boss?18:9)){
@@ -499,18 +519,17 @@ function steer(e,target){
     }
   }
 
-  // Only do the expensive line-of-sight check when the route cache expires.
   if(clearLine(e,target)){
-    e.navAngle=direct;
+    e.navAngle=direct+bias;
     e.navUntil=runTime+(e.boss?.08:.14);
-    return {x:Math.cos(direct)*speed,y:Math.sin(direct)*speed};
+    return {x:Math.cos(e.navAngle)*speed,y:Math.sin(e.navAngle)*speed};
   }
 
   let candidates=[.22,-.22,.42,-.42,.66,-.66,.92,-.92,1.18,-1.18,1.48,-1.48,Math.PI];
   let best=null,bestScore=1e9;
 
   for(let off of candidates){
-    let ang=direct+off,clear=0;
+    let ang=direct+off+bias,clear=0;
     for(let step=18;step<=90;step+=18){
       let tx=e.x+Math.cos(ang)*step,ty=e.y+Math.sin(ang)*step;
       if(blockedAt(tx,ty,e.boss?18:9))break;
@@ -531,7 +550,7 @@ function steer(e,target){
   }
 
   let side=(hash(Math.floor(e.x/24),Math.floor(e.y/24),e.t||0)>.5?1:-1);
-  let ang=direct+side*Math.PI/2;
+  let ang=direct+side*Math.PI/2+bias;
   e.navAngle=ang;e.navUntil=runTime+.2;
   return {x:Math.cos(ang)*speed,y:Math.sin(ang)*speed};
 }
@@ -581,13 +600,41 @@ function separateEnemies(e){
     }
   }
 }
+
 function spawnEnemy(t=(wave-1)%mobNames.length,x=null,y=null){
-  let a=rnd(0,TAU),r=Math.max(innerWidth,innerHeight)*.55+120;
-  let ex=x??p.x+Math.cos(a)*r,ey=y??p.y+Math.sin(a)*r;
-  for(let n=0;n<12&&blockedAt(ex,ey,12);n++){a+=.5;ex=p.x+Math.cos(a)*r;ey=p.y+Math.sin(a)*r}
+  let ex=x,ey=y,a=0;
+
+  if(ex===null||ey===null){
+    // Rotate through all 8 directions so hordes don't keep arriving from one side.
+    const baseAngles=[0,Math.PI/2,Math.PI,Math.PI*1.5,Math.PI*.25,Math.PI*.75,Math.PI*1.25,Math.PI*1.75];
+    let side=spawnSide++%baseAngles.length;
+    a=baseAngles[side]+rnd(-.18,.18);
+    let r=Math.max(innerWidth,innerHeight)*.55+120+rnd(-35,35);
+    ex=p.x+Math.cos(a)*r;
+    ey=p.y+Math.sin(a)*r;
+
+    // Add side-to-side offset so repeated spawns from a quadrant don't form a straight line.
+    let lateral=rnd(-150,150);
+    ex+=Math.cos(a+Math.PI/2)*lateral;
+    ey+=Math.sin(a+Math.PI/2)*lateral;
+  }
+
+  for(let n=0;n<16&&blockedAt(ex,ey,12);n++){
+    a+=Math.PI/8;
+    let r=Math.max(innerWidth,innerHeight)*.55+120;
+    ex=p.x+Math.cos(a)*r;
+    ey=p.y+Math.sin(a)*r;
+  }
+
   let hp=[32,20,110,38,45,30,72,42,44,46,40,48,28,38,95][t]*(1+wave*.13);
   let speed=[42,72,28,35,48,50,32,34,34,36,38,34,78,65,30][t];
-  enemies.push({x:ex,y:ey,t,hp,max:hp,speed,cd:rnd(.3,1.3),boss:false,slow:0,poison:0,lastx:ex,lasty:ey,stuck:0,pathT:0});
+
+  enemies.push({
+    x:ex,y:ey,t,hp,max:hp,speed,cd:rnd(.3,1.3),boss:false,slow:0,poison:0,
+    lastx:ex,lasty:ey,stuck:0,pathT:0,
+    strafe:rnd(-1,1),strafeUntil:runTime+rnd(.8,2.2)
+  });
+
   if(Math.random()<.25)sfx("zombie");
 }
 function spawnBoss(){
@@ -732,7 +779,7 @@ function takeReward(i){
 }
 function nextWave(){
   if(wave>=18&&bosses>=6){gameOver(true);return}
-  wave++;waveTime=45;spawnClock=0;enemies=enemies.filter(e=>e.hp>0&&!e.boss);introWave();
+  wave++;waveTime=45;spawnClock=0;enemies=enemies.filter(e=>e.hp>0);introWave();
 }
 function gameOver(win){
   mode="end";paused=true;arena=null;try{delete localStorage.tlsRun17}catch{}sfx(win?"victory":"gameover");
@@ -878,7 +925,10 @@ function update(dt){
     }
   }
   if(tutorial&&runTime>12&&enemies.filter(e=>e.hp>0).length===0){tutorial=false;menu(`<h1>TRAINING COMPLETE</h1><p>You can move, auto-fire, dodge obstacles and survive.</p>${button("START CAMPAIGN","map=0;startGame(false)")}${button("LOBBY","home()")}`);return}
-  if(!tutorial&&waveTime<=0&&!bossAlive()&&enemies.filter(e=>e.hp>0).length===0){nextWave();return}
+  if(!tutorial&&waveTime<=0&&!bossAlive()){
+    nextWave();
+    return;
+  }
   if(stick){
     let sp=p.speed,dx=stick.dx,dy=stick.dy;
     let ox=p.x,oy=p.y;p.x+=dx*sp*dt;p.y+=dy*sp*dt;resolveCollision(p,10);
@@ -1085,12 +1135,21 @@ function drawCity(camX,camY,z){
       drawSidewalkTile(bx+sx,by+sy,20,20, (sx+sy)%48===0 ? "#646b68" : "#5c6360", "#515855");
     }
 
-    // Crosswalks and lane marks
-    for(let k=0;k<5;k++){pxRect(bx+108+k*34,by+12,18,6,"#cdbb73")}
-    for(let k=0;k<6;k++){pxRect(bx+16,by+86+k*34,6,18,"#cdbb73")}
-    ctx.strokeStyle="#8b8366";ctx.setLineDash([16,14]);ctx.beginPath();
-    ctx.moveTo(bx+46,by);ctx.lineTo(bx+46,by+320);
-    ctx.moveTo(bx+96,by+32);ctx.lineTo(bx+320,by+32);ctx.stroke();ctx.setLineDash([]);
+    // Clean road markings: centered dashed lanes + compact crosswalks
+    ctx.strokeStyle="#b9b08a";
+    ctx.lineWidth=2;
+    ctx.setLineDash([14,16]);
+    ctx.beginPath();
+    ctx.moveTo(bx+46,by+6);ctx.lineTo(bx+46,by+314);
+    ctx.moveTo(bx+102,by+32);ctx.lineTo(bx+314,by+32);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Crosswalk only at the intersection, not along the road edge
+    for(let k=0;k<4;k++){
+      pxRect(bx+104+k*16,by+60,9,3,"#b8b5a3");
+      pxRect(bx+90,by+74+k*16,3,9,"#b8b5a3");
+    }
 
     // road cracks / manholes / stains
     if(n>.24){ctx.strokeStyle="#2b312f";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx+18,by+145);ctx.lineTo(bx+32,by+153);ctx.lineTo(bx+25,by+171);ctx.stroke()}
