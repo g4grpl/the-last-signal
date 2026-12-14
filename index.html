@@ -224,7 +224,7 @@ function button(t,fn){return `<button onclick="${fn}">${t}</button>`}
 function home(){
   mode="home";paused=true;arena=null;$("hud").hidden=true;
   let resume="";try{if(localStorage.tlsRun17)resume=button("RESUME RUN","resumeGame()")}catch{}
-  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — BUGFIX BUILD 2</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
+  menu(`<h1>THE LAST SIGNAL</h1><h2>V1.7 — BUGFIX BUILD 3</h2><p>18 waves • 6 bosses • 45-second waves • five weapon slots • automatic targeting • fusion weapons</p>${button("LEVEL 1 — ABANDONED CITY","map=0;storyStart()")}${button("LEVEL 2 — INFECTED FOREST","map=1;storyStart()")}${button("TUTORIAL","startGame(true)")}${resume}${button("SETTINGS","settingsMenu()")}${button("BESTIARY","bestiary()")}<p><small>Landscape recommended • All V1.6 modes restored.</small></p>`);
 }
 function settingsMenu(){
   menu(`<h1>SETTINGS</h1><label>SFX <input type="range" min="0" max="100" value="${SETTINGS.sfx*100}" oninput="SETTINGS.sfx=this.value/100"></label><label>MUSIC <input type="range" min="0" max="100" value="${SETTINGS.music*100}" oninput="SETTINGS.music=this.value/100"></label><label>PARTICLES <input type="range" min="0" max="100" value="${SETTINGS.particles*100}" oninput="SETTINGS.particles=this.value/100"></label><label>SCREEN SHAKE <input type="checkbox" ${SETTINGS.shake?'checked':''} onchange="SETTINGS.shake=this.checked?1:0"></label>${button("TEST SOUND","audioReady();sfx('explode')")}${button("BACK","home()")}`);
@@ -478,6 +478,22 @@ function buildEnemyGrid(){
   }
   enemyGrid={cell,g};
 }
+
+function nearbyEnemies(x,y,radius=420){
+  if(!enemyGrid)return enemies.filter(e=>e&&e.hp>0);
+  const out=[],cell=enemyGrid.cell,span=Math.ceil(radius/cell);
+  const gx=Math.floor(x/cell),gy=Math.floor(y/cell),r2=radius*radius;
+  for(let ix=gx-span;ix<=gx+span;ix++)for(let iy=gy-span;iy<=gy+span;iy++){
+    const arr=enemyGrid.g.get(ix+","+iy);
+    if(!arr)continue;
+    for(const e of arr){
+      if(!e||e.hp<=0)continue;
+      const dx=e.x-x,dy=e.y-y;
+      if(dx*dx+dy*dy<=r2)out.push(e);
+    }
+  }
+  return out;
+}
 function separateEnemies(e){
   if(!enemyGrid)return;
   const cell=enemyGrid.cell,gx=Math.floor(e.x/cell),gy=Math.floor(e.y/cell);
@@ -597,7 +613,7 @@ function fireWeapon(w,slotIndex,target){
 function molotovBurst(b){
   sfx("explode");shake=Math.max(shake,5);
   particlesBurst(b.x,b.y,"#ff7b32",18);
-  for(const e of enemies){
+  for(const e of nearbyEnemies(b.x,b.y,76)){
     if(e.hp>0 && Math.hypot(e.x-b.x,e.y-b.y)<72){
       hitEnemy(e,b.d*.7,"fire");
     }
@@ -605,15 +621,32 @@ function molotovBurst(b){
   // short-lived fire patch
   particles.push({x:b.x,y:b.y,vx:0,vy:0,life:1.2,color:"#ff6b2d",size:16,firePatch:true});
 }
+
 function autoFire(dt){
-  let live=enemies.filter(e=>e.hp>0).sort((a,b)=>d2(p,a)-d2(p,b));
+  // Use only nearby enemies and cap LOS probes. This keeps late waves smooth on iPad.
+  let live=nearbyEnemies(p.x,p.y,700);
+  live.sort((a,b)=>d2(p,a)-d2(p,b));
+
   slots.forEach((w,i)=>{
     if(!w)return;
-    if(w.i===14)return;
+    if(w.i===14)return; // Blades are handled separately.
     w.cd=Math.max(0,w.cd-dt);
-    if(w.reload>0){w.reload-=dt;if(w.reload<=0){w.reload=0;w.ammo=weapons[w.i].m;sfx("reload")}return}
-    const g=weapons[w.i],valid=live.filter(e=>d2(p,e)<=g.range&&clearLine(p,e));
-    if(valid.length)fireWeapon(w,i,valid[i%valid.length]);
+
+    if(w.reload>0){
+      w.reload-=dt;
+      if(w.reload<=0){w.reload=0;w.ammo=weapons[w.i].m;sfx("reload")}
+      return;
+    }
+
+    const g=weapons[w.i];
+    let target=null,checked=0;
+    for(const e of live){
+      if(d2(p,e)>g.range)continue;
+      checked++;
+      if(clearLine(p,e)){target=e;break}
+      if(checked>=10)break;
+    }
+    if(target)fireWeapon(w,i,target);
   });
 }
 function rewardScreen(){
@@ -708,7 +741,7 @@ function updateBladeWeapon(dt){
   for(let i=0;i<count;i++){
     let ang=runTime*4.6+i*(TAU/count);
     let bx=p.x+Math.cos(ang)*radius,by=p.y+Math.sin(ang)*radius;
-    for(const e of enemies){
+    for(const e of nearbyEnemies(bx,by,48)){
       if(e.hp<=0)continue;
       if(Math.hypot(e.x-bx,e.y-by)<(e.boss?27:15)){
         let key="bladeHit"+i;
@@ -766,7 +799,13 @@ let autoSaveClock=0;
 function update(dt){
   if(!p)return;runTime+=dt;autoSaveClock+=dt;if(autoSaveClock>12){autoSaveClock=0;saveGame()}noticeT=Math.max(0,noticeT-dt);if(noticeT<=0)$("notice").textContent="";
   p.immune=Math.max(0,p.immune-dt);dashCD=Math.max(0,dashCD-dt);shake=Math.max(0,shake-dt*25);if(arena)arena.pulse=Math.max(0,(arena.pulse||0)-dt);
-  if(!bossAlive()){waveTime-=dt;spawnClock-=dt;if(spawnClock<=0&&waveTime>0){spawnClock=Math.max(.18,1.25-wave*.045);spawnEnemy()}}
+  if(!bossAlive()){
+    waveTime-=dt;spawnClock-=dt;
+    if(spawnClock<=0&&waveTime>0){
+      spawnClock=Math.max(.22,1.25-wave*.045);
+      if(enemies.filter(e=>e.hp>0&&!e.boss).length<90)spawnEnemy();
+    }
+  }
   if(tutorial&&runTime>12&&enemies.filter(e=>e.hp>0).length===0){tutorial=false;menu(`<h1>TRAINING COMPLETE</h1><p>You can move, auto-fire, dodge obstacles and survive.</p>${button("START CAMPAIGN","map=0;startGame(false)")}${button("LOBBY","home()")}`);return}
   if(!tutorial&&waveTime<=0&&!bossAlive()&&enemies.filter(e=>e.hp>0).length===0){nextWave();return}
   if(stick){
@@ -774,6 +813,7 @@ function update(dt){
     let ox=p.x,oy=p.y;p.x+=dx*sp*dt;p.y+=dy*sp*dt;resolveCollision(p,10);
     confineToArena(p,12);if(Math.hypot(p.x-ox,p.y-oy)>0.2)p.moveAngle=Math.atan2(dy,dx);
   }
+  buildEnemyGrid();
   autoFire(dt);updateBladeWeapon(dt);
   for(const b of bullets){
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
@@ -795,7 +835,8 @@ function update(dt){
       b.life=0;continue;
     }
 
-    for(const e of enemies){
+    const bulletTargets=nearbyEnemies(b.x,b.y,b.k==="blast"||b.k==="molotov"?90:36);
+    for(const e of bulletTargets){
       if(b.life<=0)break;
       if(e.hp<=0||b.hit.has(e))continue;
       if(Math.hypot(b.x-e.x,b.y-e.y)<(e.boss?24:12)){
@@ -803,7 +844,7 @@ function update(dt){
         hitEnemy(e,b.d,b.k);
 
         if(b.k==="blast"){
-          for(const o of enemies)if(o!==e&&o.hp>0&&d2(o,e)<60)hitEnemy(o,b.d*.55,b.k);
+          for(const o of nearbyEnemies(e.x,e.y,65))if(o!==e&&o.hp>0&&d2(o,e)<60)hitEnemy(o,b.d*.55,b.k);
           sfx("explode");shake=7;b.life=0;break;
         }
         if(b.k==="molotov"){
@@ -817,8 +858,9 @@ function update(dt){
     }
   }
   bullets=bullets.filter(b=>b.life>0);
+  if(bullets.length>260)bullets=bullets.slice(-260);
+  if(paused)return;
 
-  buildEnemyGrid();
   for(const e of enemies){
     if(e.hp<=0)continue;
     e.cd-=dt;e.slow=Math.max(0,e.slow-dt);
@@ -856,6 +898,7 @@ function update(dt){
     if(d<16){xp+=x.v;x.v=0;sfx("xp")}
   }
   xpDrops=xpDrops.filter(x=>x.v>0);
+  if(xpDrops.length>220)xpDrops=xpDrops.slice(-220);
   while(xp>=xpNeed){
     xp-=xpNeed;level++;xpNeed=Math.floor(xpNeed*1.22);pendingLevels++;
   }
@@ -868,6 +911,7 @@ function update(dt){
   loot=loot.filter(l=>!l.dead);
   for(const f of particles){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=.94;f.vy*=.94;f.life-=dt}
   particles=particles.filter(f=>f.life>0);
+  if(particles.length>420)particles=particles.slice(-420);
 }
 
 function drawBuilding(x,y,w,h,cx,cy,idx){
